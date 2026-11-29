@@ -1,24 +1,17 @@
-import { Image } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, useWindowDimensions, View as NativeView, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
 
 import type { CatalogEsim } from '../../../../packages/shared/contracts/catalog';
 import { orderCountry, orderDataLabel, orderPrice, orderStateLabel } from '../orders/display';
-import { elapsedDuration, esimDisplayStatus, groupOrders, historyMonth, trafficDisplay, type DisplayOrder } from '../orders/myEsims';
-import { formatDuration } from '../tariffs/tariffs';
+import { esimDisplayStatus, groupOrders, historyMonth, type DisplayOrder } from '../orders/myEsims';
 import { colors } from '../theme';
-import { fonts, StyleSheet } from '../ui/design';
+import { StyleSheet } from '../ui/design';
 import { ScrollView } from '../ui/ScrollView';
 import { Pressable, View } from '../ui/Surface';
 import { Text } from '../ui/Text';
 import { CountryFlag } from './CountryFlag';
+import { EsimAllowance } from './EsimAllowance';
 
-const artwork = {
-  track: require('../../assets/my-esims/ring.svg'),
-  traffic: require('../../assets/my-esims/traffic.svg'),
-  duration: require('../../assets/my-esims/duration.svg'),
-};
 const cardGap = 8;
 const cardPeek = 24;
 export type OrderAction = 'details' | 'install' | 'top-up';
@@ -33,20 +26,7 @@ type Props = {
 
 const heading = (label: string) => <Text accessibilityRole="header" style={styles.heading}>{label}</Text>;
 
-function arc(r: number, strokeWidth: number, ratio: number, color: string) {
-  const length = 2 * Math.PI * r;
-  return ratio > 0 ? <Circle cx={75} cy={75} r={r} fill="none" stroke={color} strokeWidth={strokeWidth}
-    rotation={-90} origin="75, 75" strokeDasharray={ratio < 1 ? [length * ratio, length] : undefined} /> : null;
-}
-
 function ActiveCard({ order, country, onSelect }: { order: DisplayOrder; country?: CatalogEsim; onSelect: Props['onSelect'] }) {
-  const traffic = trafficDisplay(order);
-  const duration = elapsedDuration(order);
-  const caption = traffic.observed ? `${traffic.unit} осталось` : 'остаток уточняется';
-  const time = duration?.days != null
-    ? `${duration.days} из ${order.tariff.duration.amount} дней`
-    : formatDuration(order.tariff.duration);
-
   return <View style={styles.activeCard} testID={`my-esims-active-${order.id}`}>
     <View style={styles.countryRow}>
       <CountryFlag country={country ?? orderCountry(order)} size={40} />
@@ -55,27 +35,7 @@ function ActiveCard({ order, country, onSelect }: { order: DisplayOrder; country
         {!!country?.network && <Text style={styles.network} numberOfLines={1}>{country.network}</Text>}
       </View>
     </View>
-    <View style={styles.allowance}>
-      <NativeView style={styles.ring} accessible accessibilityLabel={traffic.observed ? `${traffic.amount} ${caption}` : caption}>
-        <Image source={artwork.track} style={styles.track} accessible={false} />
-        <Svg width={150} height={150} viewBox="0 0 150 150" style={styles.track} accessible={false}>
-          {arc(68.25, 13.5, traffic.observed ? traffic.ratio : 0, colors.lime)}
-          {arc(54.25, 9.5, duration?.ratio ?? 0, colors.tariffAccent)}
-        </Svg>
-        <Text style={styles.amount} numberOfLines={1} adjustsFontSizeToFit>{traffic.observed ? traffic.amount : '—'}</Text>
-        <Text style={styles.caption} numberOfLines={2}>{caption}</Text>
-      </NativeView>
-      <View style={styles.legend}>
-        <View style={styles.legendItem}>
-          <View style={styles.legendLabelRow}><Image source={artwork.traffic} style={styles.dot} accessible={false} /><Text style={styles.network}>Трафик</Text></View>
-          <Text style={styles.legendValue}>{traffic.legend}</Text>
-        </View>
-        <View style={styles.legendItem}>
-          <View style={styles.legendLabelRow}><Image source={artwork.duration} style={styles.dot} accessible={false} /><Text style={styles.network}>Срок</Text></View>
-          <Text style={styles.legendValue}>{time}</Text>
-        </View>
-      </View>
-    </View>
+    <EsimAllowance order={order} />
     <View style={styles.actions}>
       <Pressable onPress={() => onSelect(order.id, 'top-up')} accessibilityRole="button" testID={`my-esims-top-up-${order.id}`}
         style={({ pressed }) => [styles.button, styles.topUp, pressed && styles.pressed]}><Text style={[styles.buttonText, styles.topUpText]}>Докупить</Text></Pressable>
@@ -196,16 +156,6 @@ const styles = StyleSheet.create({
   copy: { flex: 1, minWidth: 0 },
   countryTitle: { fontSize: 22, lineHeight: 28, fontWeight: '900', color: colors.text },
   network: { fontSize: 13, lineHeight: 19, color: colors.mutedText },
-  allowance: { flexDirection: 'row', alignItems: 'center', gap: 18 },
-  ring: { width: 150, height: 150, flexShrink: 0 },
-  track: { position: 'absolute', top: 0, left: 0, width: 150, height: 150 },
-  amount: { position: 'absolute', top: 44, width: '100%', textAlign: 'center', fontFamily: fonts.accent, fontSize: 38, lineHeight: 46, letterSpacing: -1.52, color: colors.text },
-  caption: { position: 'absolute', top: 88, width: '100%', textAlign: 'center', fontSize: 12, lineHeight: 18, color: 'rgba(255,255,255,0.55)' },
-  legend: { flex: 1, minWidth: 0, gap: 14 },
-  legendItem: { gap: 2 },
-  legendLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  dot: { width: 8, height: 8 },
-  legendValue: { fontSize: 16, lineHeight: 22, fontWeight: '600', color: colors.text },
   actions: { flexDirection: 'row', gap: 8 },
   button: { flex: 1, minWidth: 0, height: 52, borderRadius: 16, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.selectedTab },
   topUp: { backgroundColor: colors.lime },

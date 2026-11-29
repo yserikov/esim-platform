@@ -1,4 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { OrderData } from '../../../../packages/shared/contracts/checkout';
 import { useFocusEffect } from '@react-navigation/native';
 import { Image } from 'expo-image';
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
@@ -44,10 +45,19 @@ function PaymentSpinner() {
   </AnimatedView>;
 }
 
-function PurchasedOrder({ order, ...props }: ComponentProps<typeof PurchasedEsimView>) {
+function useOrderCountry(order: OrderData) {
   const { state } = useCatalogTariffs(order.esim.id);
-  const country = state.status === 'ready' && state.data.esim.id === order.esim.id ? state.data.esim : undefined;
-  return <PurchasedEsimView {...props} order={order} country={country} />;
+  return state.status === 'ready' && state.data.esim.id === order.esim.id ? state.data.esim : undefined;
+}
+
+function PurchasedOrder(props: ComponentProps<typeof PurchasedEsimView>) {
+  const country = useOrderCountry(props.order);
+  return <PurchasedEsimView {...props} country={country} />;
+}
+
+function OrderDetails(props: ComponentProps<typeof EsimDetailsView>) {
+  const country = useOrderCountry(props.order);
+  return <EsimDetailsView {...props} country={country} />;
 }
 
 export function OrderStatusScreen({ route, navigation }: Props) {
@@ -103,11 +113,11 @@ export function OrderStatusScreen({ route, navigation }: Props) {
   if (delivered && order) {
     return <View style={styles.screen} testID="screen-order-status">
       <View style={styles.screen} accessibilityElementsHidden={installationOpen} importantForAccessibility={installationOpen ? 'no-hide-descendants' : 'auto'}>
-        {route.params.details ? <EsimDetailsView key={order.id} order={order} initialTopUp={route.params.openTopUp} topInset={topInset} bottomInset={bottomInset} onBack={() => navigation.goBack()} onInstall={() => setInstallationOpen(true)} onCatalog={() => navigation.navigate('Main', { screen: 'Countries' })} /> : <PurchasedOrder order={order} topInset={topInset} bottomInset={bottomInset} onInstall={() => setInstallationOpen(true)} onLater={() => navigation.navigate('Main', { screen: 'MyEsims' })} />}
+        {route.params.details ? <OrderDetails key={order.id} order={order} initialTopUp={route.params.openTopUp} topInset={topInset} bottomInset={bottomInset} onBack={goBack} onInstall={() => setInstallationOpen(true)} onCatalog={() => navigation.navigate('Main', { screen: 'Countries' })} /> : <PurchasedOrder order={order} topInset={topInset} bottomInset={bottomInset} onInstall={() => setInstallationOpen(true)} onLater={() => navigation.navigate('Main', { screen: 'MyEsims' })} />}
       </View>
       {status.error && !installationOpen && <Pressable onPress={status.reload} style={styles.deliveredError} accessibilityRole="button"><Text style={styles.warning}>{status.error} Нажмите, чтобы повторить.</Text></Pressable>}
       {installationOpen && <InstallationSheet order={order} topInset={topInset} bottomInset={bottomInset} onClose={closeInstallation} onRefresh={status.reload} refreshing={status.loading} statusError={status.error}
-        initialMethod={online ? undefined : order.provision?.qr_code_url ? 'qr' : 'manual'} loadQr={() => loadOrderInstallationQr(order, auth.accessToken)} />}
+        loadQr={() => loadOrderInstallationQr(order, auth.accessToken)} />}
     </View>;
   }
 

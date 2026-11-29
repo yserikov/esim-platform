@@ -3,7 +3,7 @@ import { modalDragStyle, useModalSwipe } from '../hooks/useModalSwipe';
 import { Image } from 'expo-image';
 import { useOnline } from '../service/connectivity';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Linking, Platform, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
+import { ActivityIndicator, Animated, BackHandler, Linking, Platform, type LayoutChangeEvent } from 'react-native';
 import { ScrollView } from '../ui/ScrollView';
 import { AnimatedView, Pressable, View } from '../ui/Surface';
 import { fonts, StyleSheet } from '../ui/design';
@@ -32,7 +32,6 @@ type Props = {
 };
 
 export function InstallationSheet({ order, topInset, bottomInset, onClose, onRefresh, refreshing, loadQr, initialMethod = 'quick', previewQuickSupported, statusError }: Props) {
-  const { height } = useWindowDimensions();
   const [method, setMethod] = useState<InstallationMethod>(initialMethod);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -41,8 +40,10 @@ export function InstallationSheet({ order, topInset, bottomInset, onClose, onRef
   const [instruction, setInstruction] = useState(false);
   const contentScroll = useRef<ScrollView>(null);
   const revealInstruction = useRef(false);
+  const instructionLayout = useRef<{ y: number; height: number } | null>(null);
+  const scrollLayout = useRef({ viewport: 0, content: 0 });
   const online = useOnline();
-  const [qrFailed, setQrFailed] = useState(false);
+  const [failedQrUrl, setFailedQrUrl] = useState<string | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const mounted = useRef(true);
   const exporting = useRef(false);
@@ -52,7 +53,8 @@ export function InstallationSheet({ order, topInset, bottomInset, onClose, onRef
     Platform.OS === 'web' && typeof navigator !== 'undefined' ? navigator.userAgent : '', Platform.OS === 'ios' && Platform.isPad);
   const qrUrl = order?.provision?.qr_code_url;
   const expires = order?.provision?.qr_code_url_expires;
-  const qrReady = !!qrUrl && !qrFailed && (!expires || Date.parse(expires) > Date.now());
+  const qrReady = !!qrUrl && failedQrUrl !== qrUrl && (!expires || Date.parse(expires) > Date.now());
+  const waitingForQr = refreshing || (!qrUrl && online && !statusError);
   const canExportQr = qrReady && (qrUrl?.startsWith('file:') ? Platform.OS === 'ios' : online);
 
   useEffect(() => {
@@ -63,7 +65,6 @@ export function InstallationSheet({ order, topInset, bottomInset, onClose, onRef
     browser?.addEventListener('keydown', escape);
     return () => { mounted.current = false; clearTimeout(copyTimer.current); back.remove(); browser?.removeEventListener('keydown', escape); };
   }, [onClose]);
-  useEffect(() => { setQrFailed(false); }, [qrUrl]);
 
   const copy = async (key: string, value: string) => {
     setFailure(null);
@@ -94,19 +95,28 @@ export function InstallationSheet({ order, topInset, bottomInset, onClose, onRef
   const swipe = useModalSwipe(onClose);
   const toggleInstruction = () => {
     revealInstruction.current = !instruction;
+    instructionLayout.current = null;
     setInstruction(!instruction);
   };
-  const onInstructionLayout = ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
-    if (!revealInstruction.current) return;
+  const scrollToInstruction = () => {
+    const layout = instructionLayout.current;
+    const { viewport, content } = scrollLayout.current;
+    // The child and scroll content can report their new sizes in either order.
+    if (!revealInstruction.current || !layout || !viewport || content + 1 < layout.y + layout.height) return;
     revealInstruction.current = false;
-    contentScroll.current?.scrollTo({ y: Math.max(0, layout.y - 14), animated: true });
+    const y = Math.max(0, Math.min(layout.y - 14, content - viewport));
+    contentScroll.current?.scrollTo({ y, animated: true });
+  };
+  const onInstructionLayout = ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
+    instructionLayout.current = layout;
+    scrollToInstruction();
   };
   const waiting = <View style={styles.waiting}><Text style={styles.muted}>Данные установки ещё готовятся.</Text><Pressable onPress={onRefresh} disabled={!online || refreshing} accessibilityRole="button" testID="installation-refresh"><Text style={styles.link}>{refreshing ? 'Обновляем…' : 'Обновить данные'}</Text></Pressable></View>;
 
-  return <View style={styles.overlay} testID="installation-overlay" accessibilityViewIsModal>
+  return <View style={[styles.overlay, { paddingTop: Math.max(topInset + 8, 54) }]} testID="installation-overlay" accessibilityViewIsModal>
     <AnimatedView pointerEvents="none" style={[StyleSheet.absoluteFill, styles.backdrop, swipe.backdropStyle]} />
     <Pressable onPress={onClose} style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Закрыть установку" />
-    <AnimatedView onLayout={swipe.onLayout} style={[styles.sheet, swipe.panelStyle, { height: Math.min(594, height - Math.max(topInset + 8, 54)) }]} testID="installation-sheet">
+    <Animated.View onLayout={swipe.onLayout} style={[styles.sheet, styles.sheetCorners, swipe.panelStyle]} testID="installation-sheet">
       <View {...swipe.panHandlers} style={[styles.dragArea, modalDragStyle]}>
         <View style={styles.handle} pointerEvents="none" />
         <View style={styles.header}>
@@ -114,10 +124,12 @@ export function InstallationSheet({ order, topInset, bottomInset, onClose, onRef
           <GlassActionButton action="close" onPress={onClose} accessibilityLabel="Закрыть установку" testID="installation-close" />
         </View>
       </View>
-      <ScrollView {...swipe.scrollProps} ref={contentScroll} testID="installation-scroll" showsVerticalScrollIndicator={false}
+      <ScrollView {...swipe.scrollProps} ref={contentScroll} style={styles.scroll} testID="installation-scroll" showsVerticalScrollIndicator={false}
+        onLayout={event => { scrollLayout.current.viewport = event.nativeEvent.layout.height; scrollToInstruction(); }}
+        onContentSizeChange={(_width, height) => { scrollLayout.current.content = height; scrollToInstruction(); }}
         contentInsetAdjustmentBehavior="never" contentContainerStyle={styles.content}>
         <View style={styles.tabs} accessibilityRole="tablist">
-          {methods.map(item => <Pressable key={item.id} onPress={() => { setMethod(item.id); setFailure(null); setFeedback(null); setInstruction(false); }} style={[styles.tab, method === item.id && styles.selectedTab]} accessibilityRole="tab" accessibilityState={{ selected: method === item.id }} testID={`installation-tab-${item.id}`}>
+          {methods.map(item => <Pressable key={item.id} onPress={() => { setMethod(item.id); setFailure(null); setFeedback(null); revealInstruction.current = false; setInstruction(false); }} style={[styles.tab, method === item.id && styles.selectedTab]} accessibilityRole="tab" accessibilityState={{ selected: method === item.id }} testID={`installation-tab-${item.id}`}>
             <Text style={[styles.tabText, method === item.id && styles.selectedText]}>{item.label}</Text>
           </Pressable>)}
         </View>
@@ -131,7 +143,15 @@ export function InstallationSheet({ order, topInset, bottomInset, onClose, onRef
         </>}
         {method === 'qr' && <>
           <View style={styles.qrCard} testID="installation-qr-card">
-            {qrReady ? <View style={styles.qrWhite}><Image source={{ uri: qrUrl }} cachePolicy="none" style={styles.qrImage} contentFit="contain" onError={() => setQrFailed(true)} accessibilityLabel="QR-код для установки вашей eSIM" testID="installation-qr-image" /></View> : waiting}
+            <View style={styles.qrWhite} testID="installation-qr-frame">
+              {qrReady ? <Image source={{ uri: qrUrl }} cachePolicy="none" style={styles.qrImage} contentFit="contain"
+                transition={{ duration: 240, effect: 'cross-dissolve', timing: 'ease-out' }} onError={() => setFailedQrUrl(qrUrl)}
+                accessibilityLabel="QR-код для установки вашей eSIM" testID="installation-qr-image" />
+                : waitingForQr ? <View accessible accessibilityRole="progressbar" accessibilityLabel="Загружаем QR-код" accessibilityState={{ busy: true }} />
+                : <Pressable onPress={() => { setFailedQrUrl(null); onRefresh(); }} disabled={!online} accessibilityRole="button" testID="installation-qr-refresh">
+                  <Text style={styles.qrRetry}>Обновить QR-код</Text>
+                </Pressable>}
+            </View>
             <Text style={styles.muted}>Отсканируйте камерой с телефона, на который ставите eSIM</Text>
           </View>
           <View style={styles.actions}>
@@ -163,7 +183,7 @@ export function InstallationSheet({ order, topInset, bottomInset, onClose, onRef
         <Pressable onPress={toggleInstruction} hitSlop={8} accessibilityRole="button" accessibilityState={{ expanded: instruction }}
           testID="installation-instructions"><Text style={styles.link}>{instruction ? 'Свернуть инструкцию' : 'Подробная инструкция'}</Text></Pressable>
       </View>
-    </AnimatedView>
+    </Animated.View>
   </View>;
 }
 
@@ -171,9 +191,11 @@ const fontFamily = fonts.text;
 const styles = StyleSheet.create({
   overlay: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 10, justifyContent: 'flex-end' },
   backdrop: { backgroundColor: 'rgba(0,0,0,0.6)' },
-  sheet: { width: '100%', backgroundColor: '#1C1C1F', borderTopLeftRadius: 32, borderTopRightRadius: 32, overflow: 'hidden' },
-  dragArea: { paddingTop: 28, paddingHorizontal: 12 },
-  content: { flexGrow: 1, paddingTop: 14, paddingHorizontal: 12, gap: 14 },
+  sheet: { width: '100%', height: 594, flexShrink: 1, backgroundColor: '#1C1C1F', borderTopLeftRadius: 32, borderTopRightRadius: 32, overflow: 'hidden' },
+  sheetCorners: { borderCurve: 'continuous' },
+  dragArea: { flexShrink: 0, paddingTop: 28, paddingHorizontal: 12 },
+  scroll: { flex: 1, minHeight: 0 },
+  content: { flexGrow: 1, paddingTop: 14, paddingBottom: 14, paddingHorizontal: 12, gap: 14 },
   handle: { position: 'absolute', top: 8, left: '50%', marginLeft: -18, width: 36, height: 5, borderRadius: 3, borderCurve: 'continuous', backgroundColor: 'rgba(255,255,255,0.25)' },
   header: { height: 40, flexShrink: 0, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center' },
   headingSlot: { flex: 1, height: 40 },
@@ -192,8 +214,9 @@ const styles = StyleSheet.create({
   primary: { flexShrink: 0, height: 56, borderRadius: 16, borderCurve: 'continuous', backgroundColor: colors.lime, alignItems: 'center', justifyContent: 'center' },
   primaryText: { fontFamily, fontSize: 16, lineHeight: 22, letterSpacing: -0.064, fontWeight: '600', color: colors.ink },
   qrCard: { flexGrow: 1, flexShrink: 0, minHeight: 308, paddingHorizontal: 16, paddingVertical: 20, gap: 14, alignItems: 'center', borderRadius: 24, borderCurve: 'continuous', backgroundColor: colors.surface },
-  qrWhite: { padding: 14, borderRadius: 20, borderCurve: 'continuous', backgroundColor: colors.text },
+  qrWhite: { width: 204, height: 204, alignItems: 'center', justifyContent: 'center', borderRadius: 20, borderCurve: 'continuous', backgroundColor: '#FFFFFF' },
   qrImage: { width: 176, height: 176 },
+  qrRetry: { fontFamily, fontSize: 14, lineHeight: 20, fontWeight: '600', color: colors.ink, textAlign: 'center' },
   actions: { flexDirection: 'row', flexShrink: 0, gap: 8 },
   secondary: { flex: 1, height: 56, borderRadius: 16, borderCurve: 'continuous', backgroundColor: colors.selectedTab, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   actionText: { fontFamily, fontSize: 16, lineHeight: 22, letterSpacing: -0.064, fontWeight: '600', color: colors.text },
@@ -216,7 +239,7 @@ const styles = StyleSheet.create({
   error: { fontFamily, fontSize: 13, lineHeight: 19, color: '#FFB59C', textAlign: 'center' },
   feedback: { fontFamily, fontSize: 13, lineHeight: 19, color: colors.lime, textAlign: 'center' },
   instructionFooter: { flexShrink: 0, paddingTop: 14, paddingHorizontal: 12 },
-  instructions: { padding: 16, borderRadius: 24, borderCurve: 'continuous', gap: 12, backgroundColor: colors.surface },
+  instructions: { flexShrink: 0, padding: 16, borderRadius: 24, borderCurve: 'continuous', gap: 12, backgroundColor: colors.surface },
   instructionTitle: { fontFamily, fontSize: 18, lineHeight: 24, fontWeight: '700', color: colors.text },
   instructionText: { fontFamily, fontSize: 14, lineHeight: 22, color: colors.text },
   pressed: { opacity: 0.6 },

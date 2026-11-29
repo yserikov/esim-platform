@@ -86,7 +86,7 @@ function InstallOrderModal({ orderId, onClose }: { orderId: string; onClose: () 
   const statusError = status.notFound ? 'Заказ не найден.' : status.error ?? (status.order && !order ? 'Установка пока недоступна для этого заказа.' : null);
   return <Modal visible transparent animationType="none" onRequestClose={onClose}>
     <View style={styles.installationModal}>
-      <InstallationSheet order={order} onClose={onClose} initialMethod="qr"
+      <InstallationSheet order={order} onClose={onClose}
         topInset={Platform.OS === 'web' ? 48 : insets.top} bottomInset={Platform.OS === 'web' ? 42 : Math.max(insets.bottom, 12) + 8}
         onRefresh={status.reload} refreshing={status.loading} statusError={statusError}
         loadQr={() => loadOrderInstallationQr(order, auth.accessToken)} />
