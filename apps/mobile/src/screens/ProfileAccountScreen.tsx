@@ -54,7 +54,11 @@ function AccountRow({ label, icon, detail, accent, divider, testID, onPress }: R
 export function ProfileAccountScreen({ user }: { user: AuthUser }) {
   const auth = useAuth();
   const { state: savings } = useSavingsBalance();
-  const balance = `${new Intl.NumberFormat('ru-RU').format(savings.status === 'ready' ? savings.amount : 0)} ₽`;
+  const balance = savings.status === 'ready' ? `${new Intl.NumberFormat('ru-RU').format(savings.amount)} ₽`
+    : savings.status === 'unavailable' ? '0 ₽' : null;
+  const balanceHint = savings.status === 'loading' ? 'Загружаем баланс'
+    : savings.status === 'error' ? 'Баланс пока недоступен'
+    : savings.status === 'unavailable' ? 'Начисления пока недоступны' : null;
   const navigation = useNavigation<BottomTabNavigationProp<RootTabParamList>>();
   const stack = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const insets = useSafeAreaInsets();
@@ -85,10 +89,10 @@ export function ProfileAccountScreen({ user }: { user: AuthUser }) {
         <Image source={assets.chevron} style={styles.icon} />
       </Pressable>
 
-      <Pressable onPress={() => navigation.navigate('Savings')} accessibilityRole="button" accessibilityLabel={savings.status === 'error' ? 'Копилка. Баланс пока недоступен' : `Копилка. ${balance}`} testID="profile-savings" style={({ pressed }) => [styles.savings, pressed && styles.pressed]}>
+      <Pressable onPress={() => navigation.navigate('Savings')} accessibilityRole="button" accessibilityLabel={['Копилка', balance, balanceHint].filter(Boolean).join('. ')} testID="profile-savings" style={({ pressed }) => [styles.savings, pressed && styles.pressed]}>
         <Text style={styles.savingsLabel}>Копилка</Text>
         <Text style={styles.balance} testID="profile-savings-balance">{balance}</Text>
-        <Text style={styles.cashback}>5% с каждой покупки</Text>
+        <Text style={styles.cashback}>{balanceHint ?? '5% с каждой покупки'}</Text>
         <View pointerEvents="none" style={{ position: 'absolute', right: 10, top: -38.6, width: 120, height: 190 }}>
           {[[14,144.88],[18,132.88],[11,120.88],[19,108.88]].map(([left, top], index) => <Image key={index} source={require('../../assets/mvp/9f283.svg')} style={{ position: 'absolute', left, top, width: 92, height: 45.12 }} />)}
           <Image source={require('../../assets/mvp/3894e.svg')} style={{ position: 'absolute', left: 26.3, top: 50.6, width: 71.4, height: 76.5 }} />

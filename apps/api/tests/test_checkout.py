@@ -158,14 +158,20 @@ def test_guest_preview_is_read_only_catalog_price(checkout_env):
 
 
 def test_savings_reports_only_a_verified_empty_account(checkout_env):
-    client, _, *_ = checkout_env
+    client, provider, *_ = checkout_env
     assert client.get('/api/me/savings').status_code == 401
     headers, _ = login(checkout_env)
     empty = client.get('/api/me/savings', headers=headers)
     assert empty.status_code == 200
     assert empty.json() == {'amount_rub': 0}
     assert empty.headers['Cache-Control'] == 'no-store'
-    assert create(client, headers, quote(client, headers)['quote_id']).status_code == 201
+    order = create(client, headers, quote(client, headers)['quote_id'])
+    assert order.status_code == 201
+    order_id = order.json()['data']['id']
+    assert client.get('/api/me/savings', headers=headers).json() == {'amount_rub': 0}
+    provider.orders[order_id].update(state='failed', payment_state='failed')
+    assert client.get('/api/me/savings', headers=headers).json() == {'amount_rub': 0}
+    provider.orders[order_id].update(state='failed', payment_state='captured')
     unavailable = client.get('/api/me/savings', headers=headers)
     assert unavailable.status_code == 503
     assert unavailable.json()['error']['code'] == 'savings_unavailable'

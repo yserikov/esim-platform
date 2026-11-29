@@ -29,12 +29,26 @@ async def savings_balance(request: Request, response: Response,
                           credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme)):
     account = user(request)
     response.headers["Cache-Control"] = "no-store"
-    orders = await request.app.state.orders.list(account.id, None, 1)
-    # The current deployment has no referral or balance ledger. Only an
-    # account without purchases can be represented by a known empty balance.
-    if orders.data or orders.meta.has_more:
-        raise AuthError(503, "savings_unavailable", "Не удалось загрузить копилку.")
-    return SavingsBalance(amount_rub=0)
+    order_service = request.app.state.orders
+    cursor = None
+    seen_cursors: set[str] = set()
+    while True:
+        page = await order_service.list(account.id, cursor)
+        for order in page.data:
+            if order.state == "pending_payment":
+                continue
+            if order.state == "failed":
+                # A failed order can also be a captured payment with failed provisioning.
+                details = await order_service.get(account.id, order.id)
+                if details.state == "failed" and details.payment.state == "failed":
+                    continue
+            raise AuthError(503, "savings_unavailable", "Не удалось загрузить копилку.")
+        if not page.meta.has_more:
+            return SavingsBalance(amount_rub=0)
+        cursor = page.meta.next_cursor
+        if not cursor or cursor in seen_cursors:
+            raise AuthError(502, "invalid_orders_response", "Не удалось проверить список заказов.")
+        seen_cursors.add(cursor)
 
 
 @router.post("/api/checkout/summary", response_model=CheckoutSummaryResponse,

@@ -2,11 +2,11 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useState } from 'react';
 
 import type { SavingsBalance } from '../../../../packages/shared/contracts/savings';
-import { requestApi } from '../api/client';
+import { ApiRequestError, requestApi } from '../api/client';
 import { useAuth } from '../auth/AuthProvider';
 import { useOnline } from '../service/connectivity';
 
-type State = { status: 'loading' | 'error' } | { status: 'ready'; amount: number };
+type State = { status: 'loading' | 'unavailable' | 'error' } | { status: 'ready'; amount: number };
 
 export function useSavingsBalance() {
   const { accessToken, user } = useAuth();
@@ -27,8 +27,10 @@ export function useSavingsBalance() {
         if (!controller.signal.aborted) setResult({ owner, state: Number.isFinite(data.amount_rub)
           ? { status: 'ready', amount: data.amount_rub } : { status: 'error' } });
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setResult({ owner, state: { status: 'error' } });
+      .catch(error => {
+        if (controller.signal.aborted) return;
+        const unavailable = error instanceof ApiRequestError && error.code === 'savings_unavailable';
+        setResult({ owner, state: { status: unavailable ? 'unavailable' : 'error' } });
       });
     return () => controller.abort();
   }, [owner, accessToken, attempt, online]));

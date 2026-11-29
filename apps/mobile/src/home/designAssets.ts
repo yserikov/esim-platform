@@ -1,4 +1,4 @@
-// Original assets from Figma PWdKnO2WHAIS0NE18vlgL4, screen 475:11924.
+// Original assets from Figma PWdKnO2WHAIS0NE18vlgL4, screens 475:11924 and 610:19396.
 export const homeDesignAssets = {
   heroTitle: require('../../assets/home-v3/hero-title.svg'),
   heroPrefix: require('../../assets/home-v3/hero-prefix.svg'),
@@ -9,9 +9,7 @@ export const homeDesignAssets = {
   search: require('../../assets/home-v3/search.svg'),
   world: require('../../assets/home-v3/world.png'),
   worldOverlay: require('../../assets/home-v3/world-overlay.png'),
-  coinStack: require('../../assets/home-v3/coin-stack.svg'),
-  coinLarge: require('../../assets/home-v3/coin-large.svg'),
-  coinSmall: require('../../assets/home-v3/coin-small.svg'),
+  savingsBanner: require('../../assets/home-v3/savings-banner.png'),
 };
 
 export const homeRegions = [

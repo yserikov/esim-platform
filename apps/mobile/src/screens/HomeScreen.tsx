@@ -125,7 +125,7 @@ export function HomeScreen() {
                 onPress={() => openRegion(category)} accessibilityRole="button"
                 accessibilityLabel={countryCount ? `${region.title}. ${countryCount}` : region.title} testID={`home-region-${region.key}`}>
                 <Image source={region.image} style={isAfrica ? styles.africaImage : [styles.regionImage, region.key === 'asia' && styles.asiaImage]}
-                  contentFit={isAfrica ? 'contain' : 'cover'} accessible={false} />
+                  contentFit="cover" accessible={false} />
                 {isAfrica
                   ? <Text style={styles.countryName} numberOfLines={1}>{region.title}</Text>
                   : <HomeDesignLabel artwork={homeLabels[`${region.key}-title`]} />}
@@ -153,13 +153,7 @@ export function HomeScreen() {
         <View pointerEvents="none" style={[styles.bannerArtwork, { transform: [{ scale: bannerScale }], transformOrigin: 'top left' }]}>
           <Text style={styles.savingsTitle}>{'Копите\nна\u00a0интернет'}</Text>
           <Text style={styles.savingsSubtitle}>{'5% с\u00a0каждой eSIM —\nрублями в\u00a0копилку'}</Text>
-          <View style={styles.coinScene}>
-            {[[34, 155.56], [38, 142.56], [31, 129.56], [39, 116.56], [33, 103.56], [37, 90.56]].map(([left, top], index) =>
-              <Image key={index} source={assets.coinStack} style={[styles.stackCoin, { left, top }]} contentFit="contain" accessible={false} />)}
-            <View style={styles.largeCoinSlot}><Image source={assets.coinLarge} style={styles.floatingLarge} contentFit="contain" accessible={false} /></View>
-            <View style={styles.smallCoinSlot}><Image source={assets.coinSmall} style={styles.floatingSmall} contentFit="contain" accessible={false} /></View>
-            <View style={styles.bonusSlot}><View style={styles.bonusSticker}><Text style={styles.bonusText}>+5%</Text></View></View>
-          </View>
+          <Image source={assets.savingsBanner} style={styles.savingsIllustration} contentFit="cover" accessible={false} />
         </View>
       </Pressable>
 
@@ -192,7 +186,7 @@ const styles = StyleSheet.create({
   region: { flex: 1, minWidth: 0, height: 132, borderRadius: 20, cornerSmoothing: 1, backgroundColor: 'rgba(38,38,41,0.5)', overflow: 'hidden', padding: 14, gap: 2 },
   regionImage: { position: 'absolute', right: -24, top: 58.11, width: 120, height: 91.886 },
   asiaImage: { top: 57.93, height: 92.069 },
-  africaImage: { position: 'absolute', bottom: -14, left: 0, width: '100%', height: 112 },
+  africaImage: { position: 'absolute', right: -32, top: 36.27, width: 132, height: 119 },
   regionCount: { fontSize: 12, lineHeight: 16, color: colors.mutedText },
   popular: { marginTop: 24, gap: 12 },
   popularHeading: { height: 26, paddingLeft: 20 },
@@ -209,15 +203,7 @@ const styles = StyleSheet.create({
   bannerArtwork: { width: 351, height: 168 },
   savingsTitle: { position: 'absolute', left: 18, top: 22, fontFamily: fonts.accent, fontSize: 40, lineHeight: 40, letterSpacing: -1.2, color: colors.ink },
   savingsSubtitle: { position: 'absolute', left: 18, top: 110, fontSize: 14, lineHeight: 20, fontWeight: '600', letterSpacing: -0.056, color: colors.ink, opacity: 0.8 },
-  coinScene: { position: 'absolute', left: 199, top: 0, width: 160, height: 200 },
-  stackCoin: { position: 'absolute', width: 104, height: 50.44 },
-  largeCoinSlot: { position: 'absolute', left: 28, top: -17.22, width: 68.565, height: 52.003, alignItems: 'center', justifyContent: 'center' },
-  floatingLarge: { width: 62, height: 29.32, transform: [{ rotate: '-24deg' }] },
-  smallCoinSlot: { position: 'absolute', left: 94.22, top: 30, width: 48.633, height: 39.057, alignItems: 'center', justifyContent: 'center' },
-  floatingSmall: { width: 44, height: 20.84, transform: [{ rotate: '28deg' }] },
-  bonusSlot: { position: 'absolute', left: 91.96, top: 78, width: 59.491, height: 36.511, alignItems: 'center', justifyContent: 'center' },
-  bonusSticker: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, backgroundColor: '#121214', transform: [{ rotate: '8deg' }] },
-  bonusText: { fontFamily: fonts.accent, fontSize: 16, color: colors.lime },
+  savingsIllustration: { position: 'absolute', left: 171.75, top: -20.87, width: 191, height: 266, transform: [{ rotate: '-11.07deg' }] },
   error: { marginHorizontal: 20, marginTop: 16, gap: 8 },
   errorText: { fontSize: 12, lineHeight: 18, color: colors.mutedText },
   retry: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: colors.accent },

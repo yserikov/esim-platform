@@ -31,11 +31,11 @@ export function SavingsScreen() {
   const balance = useSavingsBalance();
   const loading = auth.loading || (!!auth.user && balance.state.status === 'loading');
   const gate = useSkeletonGate(loading);
-  const failed = !!auth.user && (balance.state.status === 'error' || gate.timedOut);
+  const failed = !!auth.user && (balance.state.status === 'error' || (loading && gate.timedOut));
   const guest = !auth.user;
   const topInset = Platform.OS === 'web' ? 48 : insets.top;
   const bottomInset = getTabBarBottom(insets.bottom, Platform.OS === 'web');
-  const amount = balance.state.status === 'ready' ? balance.state.amount : null;
+  const amount = balance.state.status === 'ready' ? balance.state.amount : 0;
   const choose = () => navigation.navigate('Main', { screen: 'Countries' });
   const signIn = () => navigation.navigate('EmailSignIn');
 
@@ -62,8 +62,9 @@ export function SavingsScreen() {
           <View style={styles.balanceCard} testID="savings-balance-card">
             <Image source={require('../../assets/service/savings-illustration.png')} style={styles.illustration} accessible={false} />
             <Text style={styles.balanceLabel}>{guest ? 'Копилка' : 'В копилке'}</Text>
-            <Text style={styles.balanceAmount} testID="savings-balance">{guest ? '5%' : amount === null ? null : `${new Intl.NumberFormat('ru-RU').format(amount)} ₽`}</Text>
-            <Text style={styles.balanceHint}>{guest ? 'Возвращаем рублями\nс каждой eSIM' : 'Вернём 5% рублями\nс первой eSIM'}</Text>
+            <Text style={styles.balanceAmount} testID="savings-balance">{guest ? '5%' : `${new Intl.NumberFormat('ru-RU').format(amount)} ₽`}</Text>
+            <Text style={styles.balanceHint} accessibilityLiveRegion="polite">{guest ? 'Возвращаем рублями\nс каждой eSIM'
+              : balance.state.status === 'unavailable' ? 'Начисления пока недоступны' : 'Вернём 5% рублями\nс первой eSIM'}</Text>
           </View>
           <ServiceButton label={guest ? 'Войти по почте' : 'Выбрать eSIM'} onPress={guest ? signIn : choose} disabled={guest && !online} />
           <View style={styles.card} testID="savings-how-it-works">
