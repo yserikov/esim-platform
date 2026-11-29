@@ -3,11 +3,12 @@ import { GlassActionButton } from '../components/GlassActionButton';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
+import { worldTariffHeading } from '../catalog/global';
 import { countryPhoto } from '../catalog/photos';
 import { tariffGigabytes } from '../home/recommendation';
 import { formatCatalogPrice } from '../catalog/prices';
 import { useState } from 'react';
-import { Platform, Share, useWindowDimensions } from 'react-native';
+import { Platform, Share } from 'react-native';
 import { ScrollView } from '../ui/ScrollView';
 import { Pressable, View } from '../ui/Surface';
 import { fonts, StyleSheet } from '../ui/design';
@@ -20,24 +21,20 @@ import { CountryFlag } from '../components/CountryFlag';
 import { TariffSkeleton } from '../components/SkeletonLayouts';
 import { TariffPurchaseBar, TariffPurchaseBarSkeleton } from '../components/TariffPurchaseBar';
 import { TariffDiscountBadge } from '../components/TariffDiscountBadge';
+import { TariffHeroHeading } from '../components/TariffHeroHeading';
 import { TariffRecommendationHint, TariffRecommendationIcon, tariffOptionLabel } from '../components/TariffRecommendation';
 import { useSkeletonGate } from '../hooks/useSkeletonGate';
 import { useCatalogTariffs } from '../hooks/useCatalogTariffs';
 import { recommendTariff } from '../home/recommendation';
 import type { RootStackParamList } from '../navigation/stack';
-import { getTariffHeading } from '../tariffs/countryTitle';
 import { durationKey, formatDataAmount, formatDuration, formatTariffPrice, getDefaultDuration, getDefaultTariff, getDurations, getTariffsForDuration, getTariffSavings } from '../tariffs/tariffs';
 import { colors } from '../theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CountryTariffs'>;
-const assets = {
-  sticker: require('../../assets/tariffs/sticker.svg'),
-};
 
 export function CountryTariffsScreen({ route, navigation }: Props) {
   const online = useOnline();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
   const destination = route.params.country;
   const catalog = useCatalogTariffs(destination.id);
   const data = catalog.state.status === 'ready' && catalog.state.data.esim.id === destination.id ? catalog.state.data : null;
@@ -57,9 +54,10 @@ export function CountryTariffsScreen({ route, navigation }: Props) {
   const selected = visibleTariffs.find((tariff) => tariff.id === tariffSelection)
     ?? visibleTariffs.find((tariff) => tariff.id === initial?.id) ?? getDefaultTariff(visibleTariffs);
   const isGlobal = country.country_iso2?.toUpperCase() === 'XG';
-  const heading = getTariffHeading(country);
-  const countryName = heading.label;
-  const stickerWidth = Math.min(Math.min(width, 600) - 48, Math.max(123, countryName.length * (isGlobal ? 17 : 15) + 22));
+  const heading = isGlobal ? worldTariffHeading : {
+    title: country.display_name,
+    subtitle: country.network?.trim() || destination.network?.trim() || 'Выберите срок и объём интернета',
+  };
   const topInset = Platform.OS === 'web' ? 48 : insets.top;
   const bottomPadding = Platform.OS === 'web' ? 42 : Math.max(insets.bottom, 12) + 8;
   const summary = selected ? `${country.display_name}\n${formatDataAmount(selected)} · ${formatDuration(selected.duration)}\n${formatTariffPrice(selected)}` : country.display_name;
@@ -93,18 +91,9 @@ export function CountryTariffsScreen({ route, navigation }: Props) {
           <GlassActionButton action="share" onPress={share} accessibilityLabel="Поделиться тарифом" testID="tariffs-share" />
         </View>
         {!isGlobal && !failed && <View style={styles.heroSpace} />}
-        <View style={[styles.header, !isGlobal && !failed && styles.photoHeader]}>
+        <View style={styles.header}>
           {(isGlobal || failed) && <CountryFlag key={`${country.id}-${country.image_url}`} country={country} size={52} />}
-          <View style={[styles.titleRow, !isGlobal && !failed && styles.photoTitleRow]} accessibilityRole="header" accessibilityLabel={`${heading.prefix} ${countryName}`}>
-            <Text style={styles.title}>{heading.prefix}</Text>
-            <View style={[styles.stickerFrame, { width: stickerWidth }]}>
-              <View style={[styles.sticker, { width: stickerWidth }]}>
-                <Image source={assets.sticker} style={[styles.stickerImage, { left: (stickerWidth - 123) / 2, transform: [{ scaleX: stickerWidth / 123 }] }]} contentFit="contain" accessible={false} />
-                <Text style={styles.stickerText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>{countryName}</Text>
-              </View>
-            </View>
-          </View>
-          <Text style={[styles.subtitle, !isGlobal && !failed && styles.photoSubtitle]}>{country.network?.trim() || 'Выберите срок и объём интернета'}</Text>
+          <TariffHeroHeading {...heading} />
         </View>
 
         {failed ? <LoadFailure title="Тарифы не загрузились" top={40} testID="tariffs-error"
@@ -168,21 +157,11 @@ const styles = StyleSheet.create({
   unitPrice: { color: '#8C8C99', fontSize: 13, lineHeight: 16 },
   screen: { flex: 1, backgroundColor: colors.background },
   heroPhoto: { position: 'absolute', top: 0, left: 0, right: 0, height: 400, overflow: 'hidden' },
-  heroSpace: { height: 170 },
+  heroSpace: { height: 140 },
   scroll: { flex: 1 },
   content: { width: '100%', paddingHorizontal: 12, gap: 12 },
   navbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   header: { alignItems: 'center', gap: 6, paddingBottom: 8 },
-  photoHeader: { alignItems: 'flex-start' },
-  photoTitleRow: { justifyContent: 'flex-start', alignItems: 'flex-start' },
-  photoSubtitle: { textAlign: 'left' },
-  titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 8, rowGap: 2, maxWidth: '100%' },
-  title: { fontFamily: displayFont, fontSize: 28, lineHeight: 36, fontWeight: '900', letterSpacing: -0.56, color: colors.text },
-  stickerFrame: { height: 44.206, alignItems: 'center', justifyContent: 'center' },
-  sticker: { height: 41, transform: [{ rotate: '1.5deg' }], justifyContent: 'center' },
-  stickerImage: { position: 'absolute', top: 0, width: 123, height: 41 },
-  stickerText: { fontFamily: displayFont, fontSize: 28, lineHeight: 36, fontWeight: '900', letterSpacing: -0.56, color: colors.text, paddingHorizontal: 11, textAlign: 'center' },
-  subtitle: { fontFamily, fontSize: 14, lineHeight: 20, letterSpacing: -0.056, color: colors.mutedText, textAlign: 'center' },
   durations: { padding: 4, borderRadius: 16, borderCurve: 'continuous', backgroundColor: colors.surface, overflow: 'hidden' },
   durationContent: { flexGrow: 1 },
   duration: { flexGrow: 1, minWidth: 80, height: 40, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },

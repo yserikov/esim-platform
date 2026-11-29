@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { countryLocative, countryPreposition } from '../src/tariffs/countryTitle.ts';
 import { durationKey, formatDataAmount, formatDuration, formatTariffPrice, getDefaultDuration, getDefaultTariff, getDurations, getTariffsForDuration, getTariffSavings } from '../src/tariffs/tariffs.ts';
 
 const plan = (id, amount, days, price = 199, extra = {}) => ({
@@ -59,15 +58,4 @@ test('durations use Russian plural forms and preserve units', () => {
 test('selected plan price uses its own currency and catalog scale', () => {
   assert.equal(formatTariffPrice(plan('a', 5, 15, 1168.5)).replace(/\s/g, ' '), '1 169 ₽');
   assert.doesNotMatch(formatTariffPrice(plan('a', 1, 1, 10, { price_currency: 'USD' })), /₽/);
-});
-
-test('country heading adapts to Turkey, compounds and indeclinable names', () => {
-  assert.equal(countryLocative('Турция'), 'Турции');
-  assert.equal(countryLocative('Южная Корея'), 'Южной Корее');
-  assert.equal(countryLocative('ОАЭ'), 'ОАЭ');
-  assert.equal(countryLocative('Перу'), 'Перу');
-  assert.equal(countryLocative('Новая Зеландия'), 'Новой Зеландии');
-  assert.equal(countryPreposition('TR'), 'в');
-  assert.equal(countryPreposition('FR'), 'во');
-  assert.equal(countryPreposition('CY'), 'на');
 });

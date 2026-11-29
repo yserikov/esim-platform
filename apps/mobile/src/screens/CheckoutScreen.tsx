@@ -25,6 +25,7 @@ import { formatDataAmount, formatDuration, formatTariffPrice } from '../tariffs/
 import { colors } from '../theme';
 
 const assets = {
+  globe: require('../../assets/trip-search/globe.png'),
   person: require('../../assets/checkout/person.svg'),
   sbp: require('../../assets/checkout/sbp.svg'),
   card: require('../../assets/checkout/card.svg'),
@@ -198,7 +199,11 @@ export function CheckoutScreen({ route, navigation }: Props) {
           onContentSizeChange={(_, nextHeight) => setBodyHeight(previous => Math.abs(previous - nextHeight) > 0.5 ? nextHeight : previous)}
           contentContainerStyle={styles.content} testID="checkout-scroll">
           <View style={styles.order} testID="checkout-selection">
-            <CountryFlag key={`${country.id}-${country.image_url}`} country={country} size={40} />
+            {country.country_iso2?.trim().toUpperCase() === 'XG'
+              ? <View style={styles.orderGlobeFrame}>
+                  <Image source={assets.globe} style={styles.orderGlobe} contentFit="contain" accessible={false} />
+                </View>
+              : <CountryFlag key={`${country.id}-${country.image_url}`} country={country} size={40} />}
             <View style={styles.orderCopy}><Text style={styles.orderTitle} numberOfLines={1}>{country.display_name} · {formatDataAmount(tariff)}</Text><Text style={styles.orderDuration}>{formatDuration(tariff.duration)}</Text></View>
             <Text style={styles.orderPrice} testID="checkout-price">{packagePrice}</Text>
           </View>
@@ -268,6 +273,8 @@ const styles = StyleSheet.create({
   title: { position: 'absolute', left: 0, top: 7.09, width: 153, height: 22 },
   icon: { width: 20, height: 20 },
   order: { minHeight: 65, paddingLeft: 12, paddingRight: 14, paddingVertical: 12, borderRadius: 20, borderCurve: 'continuous', backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  orderGlobeFrame: { width: 41, height: 36, borderRadius: 12, flexShrink: 0, backgroundColor: colors.selectedTab },
+  orderGlobe: { width: '100%', height: '100%' },
   orderCopy: { flex: 1, minWidth: 0 },
   orderTitle: { fontFamily, fontSize: 16, lineHeight: 22, fontWeight: '600', letterSpacing: -0.064, color: colors.text },
   orderDuration: { fontFamily, fontSize: 13, lineHeight: 19, letterSpacing: -0.052, color: colors.mutedText },

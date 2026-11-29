@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getGlobalBundle } from '../src/catalog/global.ts';
-import { getTariffHeading } from '../src/tariffs/countryTitle.ts';
 import { getDefaultDuration, getDefaultTariff, getTariffsForDuration } from '../src/tariffs/tariffs.ts';
 
 const bundle = (id, code, name) => ({ id, country_iso2: code, display_name: name, image_url: null, min_price_amount: 3939, min_price_currency: 'RUB' });
@@ -14,11 +13,6 @@ test('world tab uses the XG ID from any catalog category', () => {
 test('missing global bundle never falls back to a country or a region', () => {
   assert.equal(getGlobalBundle([{ title: 'Европа', esims: [bundle('eu', 'XE', 'Европа'), bundle('fr', 'FR', 'Франция')] }]), null);
   assert.equal(getGlobalBundle([]), null);
-});
-
-test('global heading describes the world without declining the package name', () => {
-  assert.deepEqual(getTariffHeading(bundle('world', 'XG', 'Глобальный пакет')), { prefix: 'Интернет во', label: 'всём мире' });
-  assert.deepEqual(getTariffHeading(bundle('tr', 'TR', 'Турция')), { prefix: 'Интернет в', label: 'Турции' });
 });
 
 test('global plans use only actual durations and choose the matching package', () => {

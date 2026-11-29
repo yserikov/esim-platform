@@ -1,5 +1,5 @@
 <svg width="40" height="40" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
-<rect width="40" height="40" rx="10" fill="white"/>
+<rect width="40" height="40" rx="10" fill="white" fill-opacity="0.08"/>
 <g clip-path="url(#clip0_64_4076)">
 <path d="M15.7977 19.9941L12.7919 21.7379L10 26.6028L21.3815 19.9941H15.7977Z" fill="#8F4794"/>
 <path d="M24.3875 15.0129L21.3818 16.7567L18.5898 21.6216L29.9713 15.0129H24.3875Z" fill="#E40646"/>

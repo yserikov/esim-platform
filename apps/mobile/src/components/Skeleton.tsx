@@ -1,7 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, type StyleProp, type ViewStyle } from 'react-native';
-import { View, AnimatedView } from '../ui/Surface';
-import { StyleSheet } from '../ui/design';
+import { AccessibilityInfo, Animated, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
 const progress = new Animated.Value(0);
@@ -33,12 +31,13 @@ export function SkeletonBlock({ style, circle = false }: { style: ViewStyle; cir
     return () => animation.stop();
   }, [pulse, reduced]);
   const translateX = progress.interpolate({ inputRange: [0, 1], outputRange: [-width, width] });
+  // Clip the animated highlight in the same native view that measures the block.
   return <View onLayout={event => setWidth(event.nativeEvent.layout.width)} style={[styles.block, style, circle && styles.circle]}>
-    {reduced ? <AnimatedView pointerEvents="none" style={[StyleSheet.absoluteFill, styles.base, { opacity: pulse }]} /> : <>
+    {reduced ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.base, { opacity: pulse }]} /> : <>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.base]} />
-      {width > 0 && <AnimatedView pointerEvents="none" style={[styles.shimmer, { width: Math.max(32, width * 0.45), transform: [{ translateX }] }]}>
+      {width > 0 && <Animated.View pointerEvents="none" style={[styles.shimmer, { width: Math.max(32, width * 0.45), transform: [{ translateX }] }]}>
         <LinearGradient colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.06)', 'rgba(255,255,255,0)']} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
-      </AnimatedView>}
+      </Animated.View>}
     </>}
   </View>;
 }

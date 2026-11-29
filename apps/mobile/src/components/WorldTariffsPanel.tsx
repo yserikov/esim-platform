@@ -4,6 +4,7 @@ import { Platform, Share } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TariffPurchaseBar } from './TariffPurchaseBar';
 import { TariffDiscountBadge } from './TariffDiscountBadge';
+import { TariffHeroHeading } from './TariffHeroHeading';
 import { TariffRecommendationHint, TariffRecommendationIcon, tariffOptionLabel } from './TariffRecommendation';
 import { CountryFlag } from './CountryFlag';
 import { CatalogStatus } from './CatalogStatus';
@@ -22,6 +23,7 @@ import { Text } from '../ui/Text';
 import type { CatalogEsim } from '../../../../packages/shared/contracts/catalog';
 import type { CatalogState } from '../hooks/useCatalogCategories';
 import { getCountries } from '../catalog/catalog';
+import { worldTariffHeading } from '../catalog/global';
 import { formatCatalogPrice } from '../catalog/prices';
 import { CatalogCountrySheet } from './CatalogCountrySheet';
 import { useCatalogTariffs } from '../hooks/useCatalogTariffs';
@@ -37,7 +39,6 @@ type Props = TariffScreenSelection & { bundle: CatalogEsim | null; onReloadCatal
 const featuredCodes = ['FR', 'IT', 'DE', 'ES', 'BE'];
 const assets = {
   hero: require('../../assets/world/hero.jpg'),
-  sticker: require('../../assets/world/title-sticker.svg'),
 };
 
 export function WorldTariffsPanel({ bundle, onReloadCatalog, catalogState, onBack, initialTariffId, recommendedTariffId, ...preferences }: Props) {
@@ -88,17 +89,8 @@ export function WorldTariffsPanel({ bundle, onReloadCatalog, catalogState, onBac
         <GlassActionButton action="share" onPress={share} testID="world-share" />
       </View>
       <View style={styles.heroSpace} />
-      <View style={styles.titleRow} accessibilityRole="header" accessibilityLabel="Весь мир">
-        <Text style={styles.title}>Весь</Text>
-        <View style={styles.stickerSlot}>
-          <View style={styles.sticker}>
-            <Image source={assets.sticker} style={StyleSheet.absoluteFill} contentFit="contain" accessible={false} />
-            <Text style={[styles.title, styles.stickerText]}>мир</Text>
-          </View>
-        </View>
-      </View>
-      <Text style={styles.subtitle}>Одна eSIM на 120+ стран — переезжайте без новых покупок</Text>
-      <View style={styles.flags} testID="world-coverage-flags">
+      <TariffHeroHeading {...worldTariffHeading} />
+      {data && countries.length > 0 && <View style={styles.flags} testID="world-coverage-flags">
         {featured.map(country => <Pressable key={country.id} style={styles.chip} accessibilityRole="button"
           accessibilityLabel={`${country.display_name} — открыть список стран`} testID={`world-country-chip-${country.country_iso2}`}
           onPress={() => setCountriesOpen(true)}>
@@ -108,7 +100,7 @@ export function WorldTariffsPanel({ bundle, onReloadCatalog, catalogState, onBac
         <Pressable style={({ pressed }) => [styles.coverage, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="Открыть список стран" testID="world-coverage" onPress={() => setCountriesOpen(true)}>
           <Text style={styles.coverageText}>{remaining > 0 && featured.length ? `ещё ${remaining}` : 'Список стран'}</Text>
         </Pressable>
-      </View>
+      </View>}
     {!bundle && catalogState.status !== 'ready'
       ? <CatalogStatus state={catalogState} onRetry={onReloadCatalog} title="Тарифы не загрузились" />
       : !bundle ? <View style={styles.status} testID="world-unavailable">
@@ -171,12 +163,6 @@ const styles = StyleSheet.create({
   hero: { position: 'absolute', top: 0, left: 0, right: 0, height: 380, backgroundColor: '#595961' },
   nav: { flexDirection: 'row', justifyContent: 'space-between' },
   heroSpace: { height: 140 },
-  titleRow: { paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { fontFamily: displayFont, fontSize: 28, lineHeight: 36, fontWeight: '900', letterSpacing: -0.56, color: colors.text },
-  stickerSlot: { width: 81.046, height: 43.08, alignItems: 'center', justifyContent: 'center' },
-  sticker: { width: 80, height: 41, transform: [{ rotate: '1.5deg' }] },
-  stickerText: { position: 'absolute', top: 3, left: 12 },
-  subtitle: { paddingHorizontal: 12, fontFamily, fontSize: 14, lineHeight: 20, letterSpacing: -0.056, color: 'rgba(255,255,255,0.55)' },
   flags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: { height: 32, paddingLeft: 4, paddingRight: 12, borderRadius: 16, borderCurve: 'continuous', flexDirection: 'row', gap: 6, alignItems: 'center', backgroundColor: colors.surface },
   coverage: { height: 32, paddingHorizontal: 12, borderRadius: 16, borderCurve: 'continuous', backgroundColor: colors.tariffAccent, justifyContent: 'center' },

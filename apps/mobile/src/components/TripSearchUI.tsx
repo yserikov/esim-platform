@@ -1,7 +1,9 @@
 import { Image } from 'expo-image';
 import type { ReactNode } from 'react';
-import type { CatalogEsim } from '../../../../packages/shared/contracts/catalog';
+import type { CatalogCategory, CatalogEsim } from '../../../../packages/shared/contracts/catalog';
 import { countLabel } from '../catalog/catalog';
+import { regionPhoto } from '../catalog/photos';
+import { homeDesignAssets, homeRegions } from '../home/designAssets';
 import { regionCountryCodes, type TripDestination } from '../home/tripSearch';
 import { colors } from '../theme';
 import { StyleSheet } from '../ui/design';
@@ -10,12 +12,9 @@ import { Text } from '../ui/Text';
 import { CountryFlag } from './CountryFlag';
 
 export const searchArtwork = {
-  search: require('../../assets/home-v3/search.svg'),
-  world: require('../../assets/trip-search/world.png'),
-  globe: require('../../assets/trip-search/globe.png'),
-  europe: require('../../assets/trip-search/europe.png'),
-  asia: require('../../assets/trip-search/asia.png'),
-  caucasus: require('../../assets/trip-search/caucasus.png'),
+  search: homeDesignAssets.search,
+  world: homeDesignAssets.world,
+  globe: homeDesignAssets.worldOverlay,
   plus: require('../../assets/trip-search/plus.svg'),
   check: require('../../assets/trip-search/check.svg'),
   close: require('../../assets/trip-search/close.svg'),
@@ -24,23 +23,30 @@ export const searchArtwork = {
   error: require('../../assets/trip-search/error.svg'),
 };
 
-export const searchRegions = [
-  { title: 'Европа', artwork: searchArtwork.europe },
-  { title: 'Азия', artwork: searchArtwork.asia },
-  { title: 'Кавказ', artwork: searchArtwork.caucasus },
-];
+export const searchRegionOrder = [...homeRegions.map(region => region.title), 'Кавказ'];
+
+const searchRegionImages: Partial<Record<string, number>> = {
+  'северная америка': require('../../assets/trip-search/north-america.png'),
+  'южная америка': require('../../assets/trip-search/south-america.png'),
+  'океания': require('../../assets/trip-search/oceania.png'),
+};
+
+export function searchRegionArtwork(title: string) {
+  const key = title.trim().toLocaleLowerCase('ru');
+  const illustration = homeRegions.find(region => region.title.toLocaleLowerCase('ru') === key)?.image ?? searchRegionImages[key];
+  return illustration !== undefined ? { source: illustration, contentFit: 'contain' } as const
+    : { source: regionPhoto(title), contentFit: 'cover' } as const;
+}
 
 export function DestinationIcon({ destination, small = false }: {
-  destination: Exclude<TripDestination, { kind: 'countries' }>; small?: boolean;
+  destination: Exclude<TripDestination, { kind: 'countries' }> | { kind: 'region-countries'; category: CatalogCategory }; small?: boolean;
 }) {
-  const artwork = destination.kind === 'world' ? searchArtwork.globe
-    : searchRegions.find(region => region.title.toLocaleLowerCase('ru') === destination.category.title.trim().toLocaleLowerCase('ru'))?.artwork;
+  const artwork = destination.kind === 'world' ? { source: searchArtwork.globe, contentFit: 'contain' } as const
+    : searchRegionArtwork(destination.category.title);
   const size = small ? 24 : 36;
-  return artwork
-    ? <View style={[styles.regionIcon, { height: size, width: Math.round(size * 41 / 36) }]}>
-        <Image source={artwork} style={styles.fill} contentFit="contain" accessible={false} />
-      </View>
-    : <CountryFlag country={destination.esim} size={size} shape="rectangle" />;
+  return <View style={[styles.regionIcon, { height: size, width: Math.round(size * 41 / 36) }]}>
+    <Image {...artwork} style={styles.fill} accessible={false} />
+  </View>;
 }
 
 export function SearchFlags({ countries, size = 24 }: { countries: readonly CatalogEsim[]; size?: number }) {

@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { useEffect, useMemo, useRef } from 'react';
-import { Keyboard, Platform } from 'react-native';
+import { Keyboard, Platform, View as NativeView } from 'react-native';
 import type { CatalogCategory, CatalogEsim } from '../../../../packages/shared/contracts/catalog';
 import { countLabel } from '../catalog/catalog';
 import { getGlobalBundle } from '../catalog/global';
@@ -17,7 +17,7 @@ import { Text, TextInput } from '../ui/Text';
 import { CountryFlag } from './CountryFlag';
 import { SkeletonBlock, SkeletonGroup } from './Skeleton';
 import { TripSearchCoverage } from './TripSearchExtras';
-import { DestinationIcon, SearchButton, searchArtwork, searchRegions, searchSurfaces } from './TripSearchUI';
+import { DestinationIcon, SearchButton, searchArtwork, searchRegionArtwork, searchRegionOrder, searchSurfaces } from './TripSearchUI';
 
 type QuickDestination = Exclude<TripDestination, { kind: 'countries' }>;
 type SearchDestination = QuickDestination | { kind: 'region-countries'; category: CatalogCategory };
@@ -51,12 +51,12 @@ function DestinationsSkeleton({ searching, hasSelection }: { searching: boolean;
     accessibilityLabel="Загружаем направления" accessibilityState={{ busy: true }}>
     <SkeletonGroup>
       {!searching && !hasSelection && <View style={[styles.rail, styles.skeletonRail]} testID="trip-region-rail-skeleton">
-        {[0, 1, 2].map(index => <View key={index} style={[styles.tile, index === 0 && styles.worldTile]}>
+        {[0, 1, 2].map(index => <NativeView key={index} style={[styles.tile, styles.skeletonCorners, index === 0 && styles.worldTile]}>
           <SkeletonBlock style={styles.skeletonTileTitle} />
           <SkeletonBlock style={styles.skeletonTileCaption} />
-        </View>)}
+        </NativeView>)}
       </View>}
-      <View style={styles.panel} testID="trip-countries-skeleton">
+      <NativeView style={[styles.panel, styles.skeletonCorners]} testID="trip-countries-skeleton">
         {!searching && <View style={styles.skeletonPanelLabel}>
           <SkeletonBlock style={styles.skeletonLabel} />
         </View>}
@@ -68,7 +68,7 @@ function DestinationsSkeleton({ searching, hasSelection }: { searching: boolean;
           </View>
           <SkeletonBlock circle style={styles.toggle} />
         </View>)}
-      </View>
+      </NativeView>
     </SkeletonGroup>
   </View>;
 }
@@ -97,12 +97,12 @@ export function TripSearchDestinations({
   const world: QuickDestination | null = worldBundle ? { kind: 'world', esim: worldBundle } : null;
   const regions = categories.filter(isSearchRegion).map(category => {
     const esim = getRegionBundle(category);
-    const artworkIndex = searchRegions.findIndex(region => titleKey(region.title) === titleKey(category.title));
+    const orderIndex = searchRegionOrder.findIndex(title => titleKey(title) === titleKey(category.title));
     const destination: SearchDestination = esim ? { kind: 'region', category, esim } : { kind: 'region-countries', category };
-    return { category, destination, codes: regionCountryCodes(category), artworkIndex };
+    return { category, destination, codes: regionCountryCodes(category), orderIndex };
   });
   const quickRegions = [...regions].sort((a, b) =>
-    (a.artworkIndex < 0 ? searchRegions.length : a.artworkIndex) - (b.artworkIndex < 0 ? searchRegions.length : b.artworkIndex));
+    (a.orderIndex < 0 ? searchRegionOrder.length : a.orderIndex) - (b.orderIndex < 0 ? searchRegionOrder.length : b.orderIndex));
   const firstMatch = matches.find(match => availableIds.has(match.country.id))?.country;
   const directlyMatched = new Set(findRegions(categories, term));
   const regionMatches = term ? regions.flatMap(({ category, destination, codes }) => {
@@ -154,9 +154,7 @@ export function TripSearchDestinations({
     const id = destination.kind === 'region-countries' ? title : destination.esim.id;
     return <Pressable key={title} onPress={() => choose(destination)} accessibilityRole="button"
       testID={`trip-suggestion-${id}`} style={({ pressed }) => [styles.row, showSeparator && styles.separator, pressed && styles.pressed]}>
-      {destination.kind === 'region-countries'
-        ? <Image source={searchArtwork.globe} style={styles.regionIcon} contentFit="contain" accessible={false} />
-        : <DestinationIcon destination={destination} />}
+      <DestinationIcon destination={destination} />
       <View style={styles.rowCopy}>
         <CountryName name={title} query={term} />
         {!!subtitle && <Text style={styles.caption}>{subtitle}</Text>}
@@ -199,12 +197,12 @@ export function TripSearchDestinations({
             <Image source={searchArtwork.globe} style={styles.globeArtwork} contentFit="contain" accessible={false} />
             <Text style={styles.tileTitle}>Весь мир</Text><Text style={styles.tileCaption}>Одна eSIM</Text>
           </Pressable>}
-          {quickRegions.map(({ category, destination, codes, artworkIndex }) => {
-            const artwork = searchRegions[artworkIndex]?.artwork ?? searchArtwork.globe;
+          {quickRegions.map(({ category, destination, codes }) => {
+            const artwork = searchRegionArtwork(category.title);
             const id = destination.kind === 'region' ? destination.esim.id : category.title;
             return <Pressable key={category.title} onPress={() => choose(destination)} accessibilityRole="button"
               testID={`trip-quick-${id}`} style={({ pressed }) => [styles.tile, pressed && styles.pressed]}>
-              <Image source={artwork} style={styles.tileArtwork} contentFit="contain" accessible={false} />
+              <Image {...artwork} style={[styles.tileArtwork, artwork.contentFit === 'cover' && styles.tilePhoto]} accessible={false} />
               <Text style={styles.tileTitle}>{category.title}</Text>
               {!!codes.size && <Text style={styles.tileCaption}>{countLabel(codes.size)}</Text>}
             </Pressable>;
@@ -254,18 +252,19 @@ const styles = StyleSheet.create({
   tileTitle: { color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600' },
   tileCaption: { color: colors.mutedText, fontSize: 12, lineHeight: 16 },
   skeletonRail: { flexDirection: 'row', overflow: 'hidden' },
+  skeletonCorners: { borderCurve: 'continuous' },
   skeletonTileTitle: { width: 74, height: 16, marginTop: 3 },
   skeletonTileCaption: { width: 52, height: 10, marginTop: 5 },
   tileArtwork: { position: 'absolute', right: -12, top: 32, width: 70, height: 54 },
+  tilePhoto: { borderRadius: 12 },
   worldArtwork: { position: 'absolute', left: 78, top: 30, width: 75, height: 70 },
   globeArtwork: { position: 'absolute', left: 84, top: 30, width: 58, height: 58 },
-  panel: { marginTop: 12, marginHorizontal: 16, paddingVertical: 4, backgroundColor: searchSurfaces.panel, borderRadius: 24, cornerSmoothing: 1, overflow: 'hidden' },
+  panel: { marginTop: 12, marginHorizontal: 16, paddingVertical: 4, backgroundColor: searchSurfaces.panel, borderRadius: 24, overflow: 'hidden' },
   panelLabel: { paddingHorizontal: 16, marginTop: 8, fontSize: 14, lineHeight: 20, color: colors.mutedText },
   skeletonPanelLabel: { marginTop: 8, paddingHorizontal: 16, height: 20, justifyContent: 'center' },
   skeletonLabel: { width: 92, height: 12 },
   row: { minHeight: 62, paddingHorizontal: 16, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', gap: 12 },
   separator: { borderTopWidth: 1, borderTopColor: searchSurfaces.divider },
-  regionIcon: { width: 41, height: 36, borderRadius: 12, backgroundColor: colors.selectedTab },
   rowCopy: { flex: 1, gap: 1 },
   skeletonCopy: { gap: 6 },
   skeletonFlag: { width: 41, height: 32, borderRadius: 12 },

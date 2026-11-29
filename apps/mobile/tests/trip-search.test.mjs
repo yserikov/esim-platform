@@ -56,16 +56,25 @@ async function mount(initialPrices = prices, catalogCategories = categories, pla
     ...props, style: typeof props.style === 'function' ? props.style({ pressed: false }) : props.style,
   }, props.children);
   const mocks = {
-    'react-native': { Platform: { OS: platform }, View: host('View'), Keyboard: { dismiss() {}, addListener: () => ({ remove() {} }) }, KeyboardAvoidingView: host('KeyboardAvoidingView') },
+    'react-native': {
+      Platform: { OS: platform }, View: host('NativeView'), Keyboard: { dismiss() {}, addListener: () => ({ remove() {} }) },
+      KeyboardAvoidingView: host('KeyboardAvoidingView'),
+      StyleSheet: { create: styles => styles, absoluteFill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 } },
+      AccessibilityInfo: { isReduceMotionEnabled: async () => false, addEventListener: () => ({ remove() {} }) },
+      Animated: {
+        View: host('AnimatedView'), Value: class { interpolate(config) { return config; } },
+        loop: () => ({ start() {}, stop() {} }), timing: () => ({}),
+      },
+    },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ left: 0, right: 0, top: 0, bottom: 0 }) },
     '@react-navigation/native': { useFocusEffect: React.useEffect },
     'expo-image': { Image: 'Image' },
+    'expo-linear-gradient': { LinearGradient: 'LinearGradient' },
     '/ui/design': { StyleSheet: { create: styles => styles } },
     '/ui/Surface': { View: host('View'), Pressable: host('Pressable') },
     '/ui/Text': { Text: 'Text', TextInput: 'TextInput' },
     '/ui/ScrollView': { ScrollView: host('ScrollView') },
     '/components/GlassActionButton': { GlassActionButton: host('GlassActionButton') },
-    './Skeleton': { SkeletonBlock: 'SkeletonBlock', SkeletonGroup: 'SkeletonGroup' },
     '/auth/AuthProvider': { useAuth: () => ({ accessToken: null }) },
     '/api/coverage': { coverageSubscription() { throw new Error('Signed-out request'); } },
     '/hooks/useUserOrders': { useUserOrders: () => ({ state: { status: 'signed-out' } }) },
@@ -84,7 +93,7 @@ async function mount(initialPrices = prices, catalogCategories = categories, pla
     }).outputText;
     const localRequire = name => {
       for (const [key, value] of Object.entries(mocks)) if (name === key || (key.startsWith('/') && name.endsWith(key))) return value;
-      if (/\.(svg|png)$/.test(name)) return name;
+      if (/\.(svg|png|jpg)$/.test(name)) return name;
       if (name.startsWith('.')) {
         const target = path.resolve(path.dirname(file), name);
         return load([target + '.tsx', target + '.ts'].find(fs.existsSync));
@@ -120,8 +129,18 @@ async function mount(initialPrices = prices, catalogCategories = categories, pla
 test('opening search shows skeletons until destinations load and preserves a query typed meanwhile', async () => {
   const app = await mount(prices, null, 'ios');
   try {
-    assert.ok(app.node('trip-region-rail-skeleton'));
-    assert.ok(app.node('trip-countries-skeleton'));
+    const rail = app.node('trip-region-rail-skeleton');
+    const panel = app.node('trip-countries-skeleton');
+    assert.equal(panel.type, 'NativeView');
+    assert.equal(rail.findAllByType('NativeView').filter(view => view.props.style?.[0]?.minWidth === 120).length, 3);
+    // Each placeholder owns the bounds of its animated highlight on iOS.
+    const blocks = panel.findAllByType('NativeView').filter(view => view.props.onLayout);
+    assert.equal(blocks.length, 17);
+    const countryName = blocks.find(view => view.props.style[1].width === '58%');
+    assert.equal(countryName.props.style[0].overflow, 'hidden');
+    await act(() => countryName.props.onLayout({ nativeEvent: { layout: { width: 120 } } }));
+    const shimmer = countryName.findByType('AnimatedView');
+    assert.deepEqual(shimmer.props.style[1].transform[0].translateX.outputRange, [-120, 120]);
     assert.equal(app.node('trip-region-rail'), undefined);
     await app.query('Италия');
     assert.equal(app.node('trip-region-rail-skeleton'), undefined);
@@ -282,6 +301,9 @@ test('the search shows regions beyond the three illustrated tiles and lets users
     { title: 'Кавказ', esims: [esim('XC', 'Кавказ (регион)'), turkey] },
     { title: 'Ближний Восток', esims: [esim('XM', 'Ближний Восток (регион)'), turkey] },
     { title: 'Африка', esims: [esim('ZA', 'ЮАР')] },
+    { title: 'Северная Америка', esims: [esim('XN', 'Северная Америка (регион)'), esim('US', 'США')] },
+    { title: 'Южная Америка', esims: [esim('XL', 'Латинская Америка (регион)'), esim('AR', 'Аргентина')] },
+    { title: 'Океания', esims: [esim('AU', 'Австралия')] },
     { title: 'Популярное', esims: [turkey, world] },
   ];
   const app = await mount(prices, regionalCategories);
@@ -289,12 +311,35 @@ test('the search shows regions beyond the three illustrated tiles and lets users
     for (const id of ['world', 'XE', 'XS', 'XC', 'XM', 'Африка']) {
       assert.ok(app.node(`trip-quick-${id}`));
     }
+    for (const [id, asset] of [['world', 'world'], ['XE', 'europe'], ['XS', 'asia'], ['Африка', 'africa']]) {
+      assert.ok(app.node(`trip-quick-${id}`).findAllByType('Image')
+        .some(image => image.props.source === `../../assets/home-v3/${asset}.png`));
+    }
+    for (const [id, query, asset, fit] of [
+      ['XN', 'Северная Америка', 'trip-search/north-america.png', 'contain'],
+      ['XL', 'Южная Америка', 'trip-search/south-america.png', 'contain'],
+      ['Океания', 'Океания', 'trip-search/oceania.png', 'contain'],
+      ['XM', 'Ближний Восток', 'photos/uae.jpg', 'cover'],
+      ['XC', 'Кавказ', 'photos/georgia.jpg', 'cover'],
+    ]) {
+      const source = `../../assets/${asset}`;
+      const tileImage = app.node(`trip-quick-${id}`).findByType('Image');
+      assert.equal(tileImage.props.source, source);
+      assert.equal(tileImage.props.contentFit, fit);
+      if (fit === 'contain') assert.deepEqual(tileImage.props.style, app.node('trip-quick-XS').findByType('Image').props.style);
+      await app.query(query);
+      assert.ok(app.node(`trip-suggestion-${id}`).findAllByType('Image')
+        .some(image => image.props.source === source && image.props.contentFit === fit));
+      await app.query('');
+    }
     assert.equal(app.node('trip-quick-Популярное'), undefined);
     await app.query('Турция');
     for (const id of ['XE', 'XS', 'XC', 'XM']) assert.ok(app.node(`trip-suggestion-${id}`));
     assert.ok(app.node('trip-country-TR').findAllByType('Image')
       .some(image => image.props.source === '../../assets/flags/tr.png'));
     await app.query('Africa');
+    assert.ok(app.node('trip-suggestion-Африка').findAllByType('Image')
+      .some(image => image.props.source === '../../assets/home-v3/africa.png'));
     await app.press('trip-suggestion-Африка');
     assert.deepEqual(app.navigations, [['RegionTariffs', { category: regionalCategories[4] }]]);
   } finally { await app.close(); }

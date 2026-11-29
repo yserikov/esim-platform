@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { getRegionBundle, getRegionHeadingPrefix, orderRegionCountries, regionBundleName } from '../src/catalog/regions.ts';
+import { getRegionBundle, orderRegionCountries, regionBundleName } from '../src/catalog/regions.ts';
 
 const esim = (id, code, name, price = 139) => ({
   id, country_iso2: code, display_name: name, min_price_amount: price,
@@ -39,12 +39,4 @@ test('country chips use Figma order only for countries actually returned by API'
   const countries = [esim('be', 'BE', 'Бельгия'), esim('fr', 'FR', 'Франция'), esim('de', 'DE', 'Германия'), esim('ad', 'AD', 'Андорра')];
   assert.deepEqual(orderRegionCountries(countries, 'Европа').map((country) => country.country_iso2), ['FR', 'DE', 'BE', 'AD']);
   assert.deepEqual(countries.map((country) => country.country_iso2), ['BE', 'FR', 'DE', 'AD']);
-});
-
-test('headings adapt to category names without inventing geographic names', () => {
-  assert.equal(getRegionHeadingPrefix('Европа'), 'Вся');
-  assert.equal(getRegionHeadingPrefix('Северная Америка'), 'Вся');
-  assert.equal(getRegionHeadingPrefix('Ближний Восток'), 'Весь');
-  assert.equal(getRegionHeadingPrefix('Балканы'), 'Все');
-  assert.equal(getRegionHeadingPrefix('Популярное'), '');
 });

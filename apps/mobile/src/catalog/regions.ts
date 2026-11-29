@@ -14,13 +14,6 @@ export function regionBundleName(bundle: CatalogEsim): string {
   return bundle.display_name.replace(/\s*\(регион\)\s*/gi, '').trim();
 }
 
-export function getRegionHeadingPrefix(title: string): string {
-  if (/(азия|европа|африка|океания|америка)$/i.test(title.trim())) return 'Вся';
-  if (/^(ближний восток|кавказ|снг)$/i.test(title.trim())) return 'Весь';
-  if (/^балканы$/i.test(title.trim())) return 'Все';
-  return '';
-}
-
 export function orderRegionCountries(countries: readonly CatalogEsim[], title: string): CatalogEsim[] {
   const preferred: Record<string, string[]> = {
     'европа': ['FR', 'IT', 'DE', 'ES', 'BE'],
