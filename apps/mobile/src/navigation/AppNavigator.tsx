@@ -19,7 +19,7 @@ import { ProfileEditScreen } from '../screens/ProfileEditScreen';
 import { ProfileScreen } from '../screens/ProfileScreen';
 import { CheckoutScreen } from '../screens/CheckoutScreen';
 import { OrderStatusScreen } from '../screens/OrderStatusScreen';
-import { NotFoundScreen, SessionExpiredScreen, TariffLinkScreen } from '../screens/ServiceScreens';
+import { InviteLinkScreen, NotFoundScreen, OrderLinkScreen, RegionLinkScreen, SessionExpiredScreen, TariffLinkScreen } from '../screens/ServiceScreens';
 import type { RootStackParamList } from './stack';
 import { colors } from '../theme';
 import { type RootTabParamList, tabs } from './tabs';
@@ -62,7 +62,7 @@ export function AppNavigator() {
     <Stack.Screen name="ProfileEdit" component={ProfileEditScreen} />
     <Stack.Screen name="EmailSignIn" component={EmailSignInScreen} options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
     <Stack.Screen name="EmailCode" component={EmailCodeScreen} options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
-    <Stack.Screen name="WorldTariffs" component={WorldTariffsScreen} />
+    <Stack.Screen name="WorldTariffs" component={WorldTariffsScreen} initialParams={{ bundle: null }} />
     <Stack.Screen name="CountryTariffs" component={CountryTariffsScreen} />
     <Stack.Screen name="RegionTariffs" component={RegionTariffsScreen} />
     <Stack.Screen name="Checkout" component={CheckoutScreen} options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
@@ -70,5 +70,8 @@ export function AppNavigator() {
     <Stack.Screen name="NotFound" component={NotFoundScreen} />
     <Stack.Screen name="SessionExpired" component={SessionExpiredScreen} options={{ gestureEnabled: false }} />
     <Stack.Screen name="TariffLink" component={TariffLinkScreen} />
+    <Stack.Screen name="RegionLink" component={RegionLinkScreen} />
+    <Stack.Screen name="OrderLink" component={OrderLinkScreen} />
+    <Stack.Screen name="InviteLink" component={InviteLinkScreen} />
   </Stack.Navigator>;
 }

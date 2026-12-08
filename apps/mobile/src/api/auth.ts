@@ -13,12 +13,12 @@ export class AuthApiError extends Error {
   }
 }
 
-export async function authRequest<T>(path: string, body?: unknown, accessToken?: string, headers?: Record<string, string>): Promise<T> {
+export async function authRequest<T>(path: string, body?: unknown, accessToken?: string, headers?: Record<string, string>, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 25_000);
   try {
     const response = await fetch(getApiBaseUrl() + path, {
-      method: body === undefined ? 'GET' : 'POST',
+      method,
       credentials: Platform.OS === 'web' ? 'include' : 'omit',
       headers: {
         ...headers,
@@ -50,5 +50,6 @@ export const refreshAuth = (refreshToken?: string | null) => authRequest<Session
 export const confirmNativeRefresh = (refreshToken: string) => authRequest<void>('/api/auth/refresh/confirm', { client: 'native', refresh_token: refreshToken } satisfies RefreshRequest);
 export const logoutAuth = (accessToken: string | null, refreshToken?: string | null) => authRequest<void>('/api/auth/logout', { client: sessionClient, ...(refreshToken ? { refresh_token: refreshToken } : {}) } satisfies RefreshRequest, accessToken || undefined);
 export const fetchMe = (accessToken: string) => authRequest<MeResponse>('/api/me', undefined, accessToken);
+export const deleteAccountAuth = (accessToken: string) => authRequest<void>('/api/me', undefined, accessToken, undefined, 'DELETE');
 
 export const updateProfile = (accessToken: string, display_name: string, avatar: string | null) => authRequest<MeResponse>('/api/me/profile', { display_name, avatar }, accessToken);

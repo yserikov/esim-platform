@@ -1,0 +1,23 @@
+{$TURSIM_SHARE_HOST} {
+	root * {$TURSIM_SHARE_FILES:/srv/tursim-links}
+
+	@association path /.well-known/apple-app-site-association /.well-known/assetlinks.json
+	handle @association {
+		header Content-Type application/json
+		file_server
+	}
+
+	@shared path /tariffs/* /regions/* /orders/* /world /invite
+	handle @shared {
+		@listed expression `{env.TURSIM_LINK_APP_STORE_URL}.matches('^https://apps[.]apple[.]com/([a-z]{2}/)?app/([^/?#]+/)?id[0-9]+$')`
+		route {
+			header Cache-Control no-store
+			redir @listed {env.TURSIM_LINK_APP_STORE_URL} 302
+			respond "ТурСим пока недоступен в App Store." 503
+		}
+	}
+
+	handle {
+		respond 404
+	}
+}

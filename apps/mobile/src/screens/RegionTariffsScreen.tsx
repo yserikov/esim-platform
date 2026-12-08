@@ -1,4 +1,5 @@
-import { SwipeDialog } from '../components/SwipeDialog';
+import { canShareLink, shareLink } from '../navigation/shareLink';
+import { regionPath } from '../navigation/sharePaths';
 import { GlassActionButton } from '../components/GlassActionButton';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Image } from 'expo-image';
@@ -7,7 +8,7 @@ import { regionPhoto } from '../catalog/photos';
 import { recommendTariff, tariffGigabytes } from '../home/recommendation';
 import { formatCatalogPrice } from '../catalog/prices';
 import { useState } from 'react';
-import { Platform, Share } from 'react-native';
+import { Platform } from 'react-native';
 import { ScrollView } from '../ui/ScrollView';
 import { Pressable, View } from '../ui/Surface';
 import { fonts, StyleSheet } from '../ui/design';
@@ -32,7 +33,6 @@ import { TariffRecommendationHint, TariffRecommendationIcon, tariffOptionLabel }
 import { useSkeletonGate } from '../hooks/useSkeletonGate';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'RegionTariffs'>;
-type Overlay = { type: 'countries' } | { type: 'notice'; title: string; message: string } | null;
 
 export function RegionTariffsScreen({ route, navigation }: Props) {
   const online = useOnline();
@@ -44,7 +44,7 @@ export function RegionTariffsScreen({ route, navigation }: Props) {
   const countries = orderRegionCountries(getCountries([category]), category.title);
   const [durationSelection, setDurationSelection] = useState<string | null>(null);
   const [tariffSelection, setTariffSelection] = useState<string | null>(null);
-  const [overlay, setOverlay] = useState<Overlay>(null);
+  const [countriesOpen, setCountriesOpen] = useState(false);
   const data = catalog.state.status === 'ready' && catalog.state.data.esim.id === bundle?.id ? catalog.state.data : null;
   const tariffs = data?.tariffs ?? [];
   const durations = getDurations(tariffs);
@@ -65,15 +65,6 @@ export function RegionTariffsScreen({ route, navigation }: Props) {
     ? `${packageName}\n${formatDataAmount(selected)} · ${formatDuration(selected.duration)}\n${formatTariffPrice(selected)}`
     : category.title;
 
-  const share = async () => {
-    if (Platform.OS === 'web') {
-      setOverlay({ type: 'notice', title: 'Поделиться предложением', message: summary });
-      return;
-    }
-    try { await Share.share({ message: summary }); }
-    catch { setOverlay({ type: 'notice', title: 'Поделиться предложением', message: summary }); }
-  };
-
   if (catalog.state.status === 'error' && catalog.state.httpStatus === 404) {
     return <ServiceState kind="not-found" primary={{ label: 'На главную', onPress: () => navigation.reset({ index: 0, routes: [{ name: 'Main', params: { screen: 'Search' } }] }) }} />;
   }
@@ -86,18 +77,18 @@ export function RegionTariffsScreen({ route, navigation }: Props) {
       </View>
       <View style={styles.navbar}>
         <GlassActionButton action="back" onPress={() => navigation.goBack()} accessibilityLabel="Назад к категориям" testID="region-back" />
-        <GlassActionButton action="share" onPress={share} accessibilityLabel="Поделиться предложением" testID="region-share" />
+        <GlassActionButton action="share" disabled={!canShareLink()} onPress={() => void shareLink(regionPath(category.title, selected?.id), summary)} accessibilityLabel="Поделиться предложением" testID="region-share" />
       </View>
       <View style={{ height: 140 }} />
       <TariffHeroHeading title={category.title} subtitle={subtitle} subtitleTestID="region-description" />
       {countries.length > 0 && <View style={styles.chips} testID="region-country-chips">
         {countries.slice(0, 5).map((country) => <Pressable key={country.id} style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
           accessibilityRole="button" accessibilityLabel={`${country.display_name} — открыть список стран`} testID={`region-country-chip-${country.country_iso2}`}
-          onPress={() => setOverlay({ type: 'countries' })}>
+          onPress={() => setCountriesOpen(true)}>
           <CountryFlag key={`${country.id}-${country.image_url}`} country={country} size={24} />
           <Text style={styles.chipText}>{country.display_name}</Text>
         </Pressable>)}
-        {countries.length > 5 && <Pressable style={styles.moreChip} onPress={() => setOverlay({ type: 'countries' })} accessibilityRole="button" accessibilityLabel={`Показать все страны категории: ${countries.length}`} testID="region-more-countries"><Text style={styles.chipText}>ещё {countries.length - 5}</Text></Pressable>}
+        {countries.length > 5 && <Pressable style={styles.moreChip} onPress={() => setCountriesOpen(true)} accessibilityRole="button" accessibilityLabel={`Показать все страны категории: ${countries.length}`} testID="region-more-countries"><Text style={styles.chipText}>ещё {countries.length - 5}</Text></Pressable>}
       </View>}
 
       {!bundle ? <View style={styles.status} testID="region-no-bundle"><Text style={styles.statusText}>{countries.length > 0 ? 'Региональный пакет пока недоступен. Выберите страну, чтобы посмотреть её тарифы.' : 'Направления категории пока недоступны.'}</Text></View>
@@ -145,11 +136,7 @@ export function RegionTariffsScreen({ route, navigation }: Props) {
       testID="region-purchase"
       buyTestID="region-buy"
     />}
-    {overlay?.type === 'countries' && <CatalogCountrySheet countries={countries} title={countLabel(countries.length)} subtitle={`Направления категории «${category.title}»`} onClose={() => setOverlay(null)} onSelectCountry={country => navigation.navigate('CountryTariffs', { country })} onSupport={() => navigation.navigate('Help')} testID="region-country-sheet" />}
-    {overlay?.type === 'notice' && <SwipeDialog style={styles.modalCard} onClose={() => setOverlay(null)} padding={20}
-      title={<Text style={styles.modalTitle} accessibilityRole="header">{overlay.title}</Text>} closeTestID="region-modal-close">
-      <Text style={styles.noticeText} selectable>{overlay.message}</Text>
-    </SwipeDialog>}
+    {countriesOpen && <CatalogCountrySheet countries={countries} title={countLabel(countries.length)} subtitle={`Направления категории «${category.title}»`} onClose={() => setCountriesOpen(false)} onSelectCountry={country => navigation.navigate('CountryTariffs', { country })} onSupport={() => navigation.navigate('Help')} testID="region-country-sheet" />}
   </View>;
 }
 
@@ -181,7 +168,4 @@ const styles = StyleSheet.create({
   status: { paddingVertical: 24, gap: 16, alignItems: 'center' },
   statusText: { fontFamily, fontSize: 14, lineHeight: 20, color: colors.mutedText, textAlign: 'center' },
   pressed: { opacity: 0.8 },
-  modalCard: { width: '100%', maxWidth: 520, maxHeight: '80%', padding: 20, gap: 20, borderRadius: 24, borderCurve: 'continuous', backgroundColor: colors.surface },
-  modalTitle: { fontFamily: displayFont, fontSize: 22, lineHeight: 28, fontWeight: '900', color: colors.text },
-  noticeText: { fontFamily, fontSize: 16, lineHeight: 24, color: colors.text },
 });

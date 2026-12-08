@@ -1,17 +1,8 @@
 <svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
-<g id="icon &#194;&#183; qr">
-<g id="Vector">
-<path d="M3.125 4.0625C3.125 3.54473 3.54473 3.125 4.0625 3.125H7.8125C8.33027 3.125 8.75 3.54473 8.75 4.0625V7.8125C8.75 8.33027 8.33027 8.75 7.8125 8.75H4.0625C3.54473 8.75 3.125 8.33027 3.125 7.8125V4.0625Z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M3.125 12.1875C3.125 11.6697 3.54473 11.25 4.0625 11.25H7.8125C8.33027 11.25 8.75 11.6697 8.75 12.1875V15.9375C8.75 16.4553 8.33027 16.875 7.8125 16.875H4.0625C3.54473 16.875 3.125 16.4553 3.125 15.9375V12.1875Z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M11.25 4.0625C11.25 3.54473 11.6697 3.125 12.1875 3.125H15.9375C16.4553 3.125 16.875 3.54473 16.875 4.0625V7.8125C16.875 8.33027 16.4553 8.75 15.9375 8.75H12.1875C11.6697 8.75 11.25 8.33027 11.25 7.8125V4.0625Z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M5.625 5.625H6.25V6.25H5.625V5.625Z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M5.625 13.75H6.25V14.375H5.625V13.75Z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M13.75 5.625H14.375V6.25H13.75V5.625Z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M11.25 11.25H11.875V11.875H11.25V11.25Z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M11.25 16.25H11.875V16.875H11.25V16.25Z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M16.25 11.25H16.875V11.875H16.25V11.25Z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M16.25 16.25H16.875V16.875H16.25V16.25Z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M13.75 13.75H14.375V14.375H13.75V13.75Z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<g id="icon &#194;&#183; &#208;&#154;&#208;&#176;&#208;&#186; &#209;&#131;&#209;&#129;&#209;&#130;&#208;&#176;&#208;&#189;&#208;&#190;&#208;&#178;&#208;&#184;&#209;&#130;&#209;&#140; eSIM">
+<g id="Subtract">
+<path d="M10.75 16.8195C11.9579 15.9871 13.4212 15.5 15 15.5C15.7103 15.5 16.3964 15.5985 17.0459 15.7822C17.272 15.8462 17.515 15.8005 17.7024 15.6587C17.8899 15.5169 18 15.2955 18 15.0605V4.06055C18 3.72495 17.7771 3.4302 17.4541 3.33886C16.6731 3.11796 15.8497 3 15 3C13.4636 3 12.016 3.38549 10.75 4.06487V16.8195Z" fill="white" fill-opacity="0.5"/>
+<path d="M9.25 4.06487C7.98396 3.38549 6.5364 3 5 3C4.15029 3 3.32689 3.11796 2.54588 3.33886C2.22295 3.4302 2 3.72495 2 4.06055V15.0605C2 15.2955 2.11014 15.5169 2.29756 15.6587C2.48497 15.8005 2.728 15.8462 2.95412 15.7822C3.60361 15.5985 4.28967 15.5 5 15.5C6.57884 15.5 8.04208 15.9871 9.25 16.8195V4.06487Z" fill="white" fill-opacity="0.5"/>
 </g>
 </g>
 </svg>

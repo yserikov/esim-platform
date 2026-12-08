@@ -76,7 +76,7 @@ export function CatalogCountrySheet({ countries, title, subtitle, onClose, onSel
           renderItem={({ item: country, index }) => <NativeView style={[s.listRow, index === 0 && s.listStart, index === filtered.length - 1 && s.listEnd]}>
               {!!letters[index] && letters[index] !== letters[index - 1] && <Text style={s.letter}>{letters[index]}</Text>}
               <Pressable onPress={() => { close(); onSelectCountry(country); }} style={({ pressed }) => [s.country, pressed && s.pressed]} accessibilityRole="button" accessibilityLabel={`Тарифы: ${country.display_name}`} testID={`${testID}-country-${country.country_iso2}`}>
-                <CountryFlag country={country} size={32} borderWidth={1} />
+                <CountryFlag country={country} size={32} borderWidth={1} borderColor={colors.catalogFlagStroke} />
                 <View style={s.copy}>
                   <Text style={s.name}>{highlightCountryName(country.display_name, query).map((part, index) => <Text key={index} style={part.match ? s.highlight : undefined}>{part.text}</Text>)}</Text>
                   {!!country.network?.trim() && <Text style={s.network}>{country.network}</Text>}

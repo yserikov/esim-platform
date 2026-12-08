@@ -43,7 +43,8 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "test:catalog": "node --experimental-strip-types --test tests/*.test.mjs",
-    "export:web": "expo export --platform web"
+    "export:web": "expo export --platform web",
+    "export:links": "node scripts/write-app-links.cjs"
   },
   "private": true
 }

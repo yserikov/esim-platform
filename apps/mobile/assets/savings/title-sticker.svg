@@ -1,10 +1,5 @@
-<svg width="106" height="47" viewBox="0 0 106 47" fill="none" xmlns="http://www.w3.org/2000/svg">
-<g clip-path="url(#clip0_91_7626)">
-<path d="M8.59206 3.34208C38.4955 1.90514 69.4434 7.53254 98.7204 6.56345C106.277 5.95809 104.614 43.4224 98.5326 44.6058C64.3651 44.8179 31.2877 40.0802 4.82846 40.6963C-0.600694 40.9125 1.66207 3.47958 8.59206 3.34208Z" fill="#4D5CFF"/>
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="104" height="41" viewBox="0 0 104 41" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Frame">
+<path id="Vector" d="M6.61272 3C36.4 0 67.6 4 96.7861 1.5C104.301 0.5 104.601 38 98.5896 39.5C64.48 41.5 31.2 38.5 4.80925 40.5C-0.601156 41 -0.300578 3.5 6.61272 3Z" fill="#4D5CFF"/>
 </g>
-<defs>
-<clipPath id="clip0_91_7626">
-<rect width="104" height="41" fill="white" transform="translate(2.14577) rotate(3)"/>
-</clipPath>
-</defs>
 </svg>

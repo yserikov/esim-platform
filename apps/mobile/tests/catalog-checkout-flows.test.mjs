@@ -19,7 +19,7 @@ function assertGlassClose(button) {
 }
 
 function app({ summary = async () => ({ data: base }), create = async () => ({ data: { id: 'order' } }), tariffsByEsim = {}, categories = [], signedIn = true, platform = 'web', orders = [], orderStatusById = {}, modules = {} } = {}) {
-  const cache = new Map(), calls = [], navigations = [];
+  const cache = new Map(), calls = [], navigations = [], shares = [];
   const animations = [], scrollCalls = [];
   const keyboardEvents = new Map();
   const host = type => React.forwardRef((props, ref) => React.createElement(type, { ...props, ref, ...(typeof props.style === 'function' ? { style: props.style({ pressed: false }) } : {}) }, props.children));
@@ -45,6 +45,7 @@ function app({ summary = async () => ({ data: base }), create = async () => ({ d
         React.createElement('FlatList', { ...props, ref, data, initialNumToRender }, ListHeaderComponent,
           data.slice(0, initialNumToRender).map((item, index) => React.createElement(React.Fragment, { key: keyExtractor(item) }, renderItem({ item, index }))), ListFooterComponent)),
       BackHandler: { addEventListener: () => ({ remove() {} }) },
+      Share: { share: async content => { shares.push(content); } },
       Easing: { out: easing => easing, cubic: x => x ** 3, linear: x => x },
       PanResponder: { create: panHandlers => ({ panHandlers }) },
       Keyboard: {
@@ -96,17 +97,18 @@ function app({ summary = async () => ({ data: base }), create = async () => ({ d
     replace: (...args) => navigations.push(args), push: (...args) => navigations.push(args) };
   const props = { route: { params: { country, tariff } }, navigation };
   const node = (r, id, type) => r.root.findAll(n => n.type === type && n.props.testID === id)[0];
-  const mount = async (file, props) => {
-    const Component = load(root + file)[path.basename(file, '.tsx')];
+  const component = file => load(root + file)[path.basename(file, '.tsx')];
+  const mount = async (file, props, Wrapper = React.Fragment) => {
+    const Component = component(file);
     let renderer;
     await act(async () => {
-      renderer = TestRenderer.create(React.createElement(Component, props), {
+      renderer = TestRenderer.create(React.createElement(Wrapper, null, React.createElement(Component, props)), {
         createNodeMock: () => ({ focus() {}, scrollTo: options => scrollCalls.push(options), scrollToOffset() {} }),
       });
     });
     return renderer;
   };
-  return { mount, calls, navigations, props, node, keyboardEvents, animations, scrollCalls };
+  return { mount, component, load, calls, navigations, props, node, keyboardEvents, animations, scrollCalls, shares };
 }
 
 test('both authorization sheets close with the glass cross', async () => {
@@ -127,35 +129,100 @@ test('savings shows zero until rewards are available and keeps retryable errors 
     constructor(code) { super(code); this.code = code; }
   }
   let balanceError = new ApiRequestError('savings_unavailable');
+  let requests = 0;
   const a = app({ modules: {
     '/components/Skeleton': { SkeletonBlock: 'SkeletonBlock' },
     '/api/client': { ApiRequestError, requestApi: async (path, _signal, token) => {
       assert.equal(path, '/api/me/savings');
       assert.equal(token, 'local-test');
+      requests++;
       if (balanceError) throw balanceError;
       return { amount_rub: 0 };
     } },
   } });
-  const savings = await a.mount('/screens/SavingsScreen.tsx');
-  const profile = await a.mount('/screens/ProfileAccountScreen.tsx', { user: { id: 'user', email: 'test@example.com' } });
-  const balance = () => a.node(savings, 'savings-balance', 'Text').props.children;
+  const { SavingsBalanceProvider } = a.load(root + '/hooks/useSavingsBalance.tsx');
+  const Savings = a.component('/screens/SavingsScreen.tsx');
+  const Profile = a.component('/screens/ProfileAccountScreen.tsx');
+  let screen;
+  await act(() => { screen = TestRenderer.create(React.createElement(SavingsBalanceProvider)); });
+  assert.equal(requests, 1, 'preload starts before visiting either screen');
   try {
-    assert.equal(balance(), '0 ₽');
-    assert.equal(a.node(profile, 'profile-savings-balance', 'Text').props.children, '0 ₽');
-    assert.ok(savings.root.findAllByType('Text').some(text => text.props.children === 'Начисления пока недоступны'));
-    assert.ok(a.node(savings, 'savings-how-it-works', 'View'));
-    assert.equal(a.node(savings, 'savings-load-error', 'View'), undefined);
-  } finally { await act(() => { savings.unmount(); profile.unmount(); }); }
+    await act(() => screen.update(React.createElement(SavingsBalanceProvider, null, [
+      React.createElement(Profile, { key: 'profile', user: { id: 'user', email: 'test@example.com' } }),
+      React.createElement(Savings, { key: 'savings' }),
+    ])));
+    assert.equal(requests, 1, 'both screens reuse the same result');
+    assert.equal(a.node(screen, 'savings-balance', 'Text').props.children, '0 ₽');
+    assert.equal(a.node(screen, 'profile-savings-balance', 'Text').props.children, '0 ₽');
+    assert.equal(screen.root.findAllByType('Text').some(text => text.props.children === 'Начисления пока недоступны'), false);
+    const card = a.node(screen, 'savings-balance-card', 'View');
+    assert.deepEqual(card.findAllByType('Text').map(text => text.props.children),
+      ['В копилке', '0 ₽', 'С первой покупки вернём 5% в копилку']);
+    assert.ok(a.node(screen, 'savings-how-it-works', 'View'));
+    assert.equal(a.node(screen, 'savings-load-error', 'View'), undefined);
+  } finally { await act(() => screen.unmount()); }
 
   balanceError = new ApiRequestError('server_error');
-  const failed = await a.mount('/screens/SavingsScreen.tsx');
+  const failed = await a.mount('/screens/SavingsScreen.tsx', undefined, SavingsBalanceProvider);
   try {
     const retry = a.node(failed, 'savings-load-error', 'View').findByType('Pressable');
     assert.equal(retry.findByType('Text').props.children, 'Повторить');
     balanceError = null;
     await act(() => retry.props.onPress());
     assert.equal(a.node(failed, 'savings-balance', 'Text').props.children, '0 ₽');
+    assert.ok(failed.root.findAllByType('Text').some(text => text.props.children === 'С первой покупки вернём 5% в копилку'));
+    const choose = failed.root.findAllByType('Pressable').find(button =>
+      button.findAllByType('Text').some(text => text.props.children === 'Обменять на бесплатную eSIM'));
+    await act(() => choose.props.onPress());
+    assert.deepEqual(a.navigations, [['Loyalty', { mode: 'exchange' }]]);
+    await act(() => a.node(failed, 'savings-friend-code', 'Pressable').props.onPress());
+    assert.ok(a.node(failed, 'friend-code-sheet', 'View'));
+    await act(() => a.node(failed, 'friend-code-input', 'Input').props.onChangeText('friend7'));
+    await act(() => a.node(failed, 'friend-code-apply', 'Pressable').props.onPress());
+    assert.ok(failed.root.findAllByType('Text').some(text => text.props.children === 'Применение кодов друга пока недоступно.'));
+    assert.equal(a.node(failed, 'savings-referral-progress', 'View'), undefined);
   } finally { await act(() => failed.unmount()); }
+});
+
+test('savings shows invitation progress and pending cashback from the API', async () => {
+  const a = app({ modules: {
+    '/components/Skeleton': { SkeletonBlock: 'SkeletonBlock' },
+    '/api/client': { requestApi: async () => ({
+      amount_rub: 0, pending_amount_rub: 16,
+      referral: { state: 'discount_used', spent_rub: 320 },
+      history: [{ id: 'entry', title: 'Турция, 3 ГБ', amount_rub: 16, occurred_at: '2026-12-02T12:00:00Z', pending: true }],
+    }) },
+  } });
+  const { SavingsBalanceProvider } = a.load(root + '/hooks/useSavingsBalance.tsx');
+  const savings = await a.mount('/screens/SavingsScreen.tsx', undefined, SavingsBalanceProvider);
+  try {
+    assert.equal(a.node(savings, 'savings-balance', 'Text').props.children, '16 ₽');
+    assert.equal(a.node(savings, 'savings-friend-code', 'Pressable'), undefined);
+    const progress = a.node(savings, 'savings-referral-progress', 'View');
+    assert.deepEqual(progress.findByProps({ accessibilityRole: 'progressbar' }).props.accessibilityValue, { min: 0, max: 500, now: 320 });
+    assert.ok(progress.findAllByType('Text').some(text => text.props.children === 'Скидка 10% за приглашение уже использована'));
+    assert.ok(a.node(savings, 'savings-history', 'View').findAllByType('Text').some(text => text.props.children === 'Турция, 3 ГБ'));
+  } finally { await act(() => savings.unmount()); }
+});
+
+test('guest savings shows the cashback rate and opens email sign-in', async () => {
+  const a = app({ signedIn: false, modules: {
+    '/components/Skeleton': { SkeletonBlock: 'SkeletonBlock' },
+    '/api/client': { requestApi: () => assert.fail('Guest savings called the balance API') },
+  } });
+  const { SavingsBalanceProvider } = a.load(root + '/hooks/useSavingsBalance.tsx');
+  const savings = await a.mount('/screens/SavingsScreen.tsx', undefined, SavingsBalanceProvider);
+  try {
+    assert.equal(a.node(savings, 'savings-balance', 'Text').props.children, '5%');
+    const card = a.node(savings, 'savings-balance-card', 'View');
+    assert.deepEqual(card.findAllByType('Text').map(text => text.props.children),
+      ['Копилка', '5%', 'Возвращаем рублями\nс каждой eSIM']);
+    assert.ok(a.node(savings, 'savings-how-it-works', 'View'));
+    const signIn = savings.root.findByType('Pressable');
+    assert.equal(signIn.findByType('Text').props.children, 'Войти по почте');
+    await act(() => signIn.props.onPress());
+    assert.deepEqual(a.navigations, [['EmailSignIn']]);
+  } finally { await act(() => savings.unmount()); }
 });
 
 test('checkout anchors its header and pay button and shows invalid email beside the field', async () => {
@@ -190,6 +257,25 @@ test('checkout anchors its header and pay button and shows invalid email beside 
   assert.equal(footer.props.style.at(-1).paddingBottom, 42);
   await act(() => renderer.unmount());
   assert.equal(a.keyboardEvents.size, 0);
+});
+
+test('iOS shares the selected tariff as a URL in the native share sheet', async () => {
+  const world = { ...country, id: '00000000-0000-4000-8000-000000000003', country_iso2: 'XG' };
+  const selected = { ...tariff, id: 'shared-plan' };
+  const a = app({ platform: 'ios', tariffsByEsim: { [world.id]: { esim: world, tariffs: [tariff, selected] } } });
+  const screen = await a.mount('/screens/WorldTariffsScreen.tsx', { ...a.props, route: { params: { bundle: world } } });
+  const previousOrigin = process.env.EXPO_PUBLIC_SHARE_ORIGIN;
+  process.env.EXPO_PUBLIC_SHARE_ORIGIN = 'https://links.example.test';
+  try {
+    await act(() => a.node(screen, 'world-tariff-shared-plan', 'Pressable').props.onPress());
+    await act(() => a.node(screen, 'world-share', 'Pressable').props.onPress());
+    assert.deepEqual(a.shares, [{ url: `https://links.example.test/tariffs/${world.id}?tariff=shared-plan` }]);
+    assert.equal(screen.root.findAllByType('Modal').length, 0);
+  } finally {
+    if (previousOrigin === undefined) delete process.env.EXPO_PUBLIC_SHARE_ORIGIN;
+    else process.env.EXPO_PUBLIC_SHARE_ORIGIN = previousOrigin;
+    await act(() => screen.unmount());
+  }
 });
 
 test('the countries catalog keeps trip search above the list, shows rectangular flags and links to world tariffs', async () => {
@@ -250,16 +336,6 @@ test('the countries catalog keeps trip search above the list, shows rectangular 
   const worldButton = id => a.node(worldScreen, id, 'Pressable');
   assert.equal(worldButton('world-back').findByType('TabBarMaterial').props.borderRadius, 20);
   assert.equal(worldButton('world-share').findByType('TabBarMaterial').props.borderRadius, 20);
-  await act(async () => worldButton('world-share').props.onPress());
-  assert.ok(worldScreen.root.findAllByType('Text').some(text => String(text.props.children).startsWith('Весь мир — 5 ГБ')));
-  const shareDialog = worldScreen.root.findByType('Modal');
-  assert.equal(shareDialog.props.animationType, 'none');
-  await act(() => shareDialog.props.onShow());
-  assert.deepEqual(a.animations, modalOpening);
-  const shareClose = shareDialog.findAllByType('Pressable').find(button => button.props.accessibilityLabel === 'Закрыть');
-  assertGlassClose(shareClose);
-  await act(() => shareClose.props.onPress());
-  assert.equal(worldScreen.root.findAllByType('Modal').length, 0);
   await act(() => worldButton('world-buy').props.onPress());
   assert.deepEqual(a.navigations.at(-1), ['Checkout', { country: world, tariff }]);
   const checkout = await a.mount('/screens/CheckoutScreen.tsx', {
@@ -924,6 +1000,7 @@ test('the iOS avatar picker loads a bounded original and prepares a square befor
   });
   const a = app({ platform: 'ios', modules: {
     'expo-image': { Image },
+    '/hooks/useSavingsBalance': { useSavingsBalance: () => ({ state: { status: 'unavailable' } }) },
     'expo-image-picker': {
       UIImagePickerPreferredAssetRepresentationMode: { Current: 'current' },
       launchImageLibraryAsync: async options => { calls.push(['pick', options]); return { canceled: false, assets: [{ uri: 'file:///photo.heic' }] }; },
@@ -955,6 +1032,43 @@ test('the iOS avatar picker loads a bounded original and prepares a square befor
     assert.deepEqual(photo().findByType('Image').props.source, { uri: 'data:image/jpeg;base64,image-data' });
     await act(() => save().props.onPress());
     assert.deepEqual(calls.at(-1), ['save', 'test', 'data:image/jpeg;base64,image-data']);
+  } finally { await act(() => screen.unmount()); }
+});
+
+test('profile deletion requires confirmation and leaves the screen after success', async () => {
+  let requests = 0;
+  const a = app({ modules: {
+    'expo-image-picker': {},
+    'expo-image-manipulator': { SaveFormat: { JPEG: 'jpeg' } },
+    '/hooks/useSavingsBalance': { useSavingsBalance: () => ({ state: { status: 'ready', amount: 640 } }) },
+    '/api/checkout': {
+      getUserOrders: async () => ({ data: [{ id: 'active', state: 'delivered', esim_status: 'active' }],
+        meta: { has_more: false, next_cursor: null } }),
+      getOrder: async () => ({ data: { id: 'active', state: 'delivered', esim_status: 'active',
+        remaining: { amount: 3200, unit: 'MB' }, tariff } }),
+    },
+    '/auth/AuthProvider': { useAuth: () => ({
+      user: { email: 'test@example.com' }, accessToken: 'test-token',
+      deleteAccount: async () => { requests++; },
+    }) },
+  } });
+  const screen = await a.mount('/screens/ProfileEditScreen.tsx', a.props);
+  const button = id => a.node(screen, id, 'Pressable');
+  try {
+    await act(() => button('profile-delete-account').props.onPress());
+    assert.equal(requests, 0);
+    const labels = screen.root.findAllByType('Text').map(item => item.props.children);
+    assert.ok(labels.includes('1 активная eSIM — 3,2 ГБ'));
+    assert.ok(labels.includes('640 ₽ в копилке'));
+    assert.ok(labels.includes('Удалить навсегда'));
+    assert.ok(labels.includes('Оставить аккаунт'));
+    await act(() => button('profile-cancel-delete').props.onPress());
+    assert.equal(button('profile-confirm-delete'), undefined);
+    assert.equal(requests, 0);
+    await act(() => button('profile-delete-account').props.onPress());
+    await act(() => button('profile-confirm-delete').props.onPress());
+    assert.equal(requests, 1);
+    assert.deepEqual(a.navigations, ['back']);
   } finally { await act(() => screen.unmount()); }
 });
 

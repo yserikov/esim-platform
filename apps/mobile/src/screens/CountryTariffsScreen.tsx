@@ -1,4 +1,5 @@
-import { SwipeDialog } from '../components/SwipeDialog';
+import { canShareLink, shareLink } from '../navigation/shareLink';
+import { tariffPath } from '../navigation/sharePaths';
 import { GlassActionButton } from '../components/GlassActionButton';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Image } from 'expo-image';
@@ -8,7 +9,7 @@ import { countryPhoto } from '../catalog/photos';
 import { tariffGigabytes } from '../home/recommendation';
 import { formatCatalogPrice } from '../catalog/prices';
 import { useState } from 'react';
-import { Platform, Share } from 'react-native';
+import { Platform } from 'react-native';
 import { ScrollView } from '../ui/ScrollView';
 import { Pressable, View } from '../ui/Surface';
 import { fonts, StyleSheet } from '../ui/design';
@@ -42,7 +43,6 @@ export function CountryTariffsScreen({ route, navigation }: Props) {
   const skeletonGate = useSkeletonGate(loading);
   const [durationSelection, setDurationSelection] = useState<string | null>(null);
   const [tariffSelection, setTariffSelection] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ title: string; message: string } | null>(null);
   const failed = catalog.state.status === 'error' || skeletonGate.timedOut;
   const country = data?.esim ?? destination;
   const tariffs = data?.tariffs ?? [];
@@ -62,15 +62,6 @@ export function CountryTariffsScreen({ route, navigation }: Props) {
   const bottomPadding = Platform.OS === 'web' ? 42 : Math.max(insets.bottom, 12) + 8;
   const summary = selected ? `${country.display_name}\n${formatDataAmount(selected)} · ${formatDuration(selected.duration)}\n${formatTariffPrice(selected)}` : country.display_name;
 
-  const share = async () => {
-    if (Platform.OS === 'web') {
-      setNotice({ title: 'Поделиться тарифом', message: summary });
-      return;
-    }
-    try { await Share.share({ message: summary }); }
-    catch { setNotice({ title: 'Поделиться тарифом', message: summary }); }
-  };
-
   if (catalog.state.status === 'error' && catalog.state.httpStatus === 404) {
     return <ServiceState kind="not-found" primary={{ label: 'На главную', onPress: () => navigation.reset({ index: 0, routes: [{ name: 'Main', params: { screen: 'Search' } }] }) }} />;
   }
@@ -88,7 +79,7 @@ export function CountryTariffsScreen({ route, navigation }: Props) {
         </View>}
         <View style={styles.navbar}>
           <GlassActionButton action="back" onPress={() => navigation.goBack()} accessibilityLabel="Назад" testID="tariffs-back" />
-          <GlassActionButton action="share" onPress={share} accessibilityLabel="Поделиться тарифом" testID="tariffs-share" />
+          <GlassActionButton action="share" disabled={!canShareLink()} onPress={() => void shareLink(tariffPath(country.id, selected?.id), summary)} accessibilityLabel="Поделиться тарифом" testID="tariffs-share" />
         </View>
         {!isGlobal && !failed && <View style={styles.heroSpace} />}
         <View style={styles.header}>
@@ -142,11 +133,6 @@ export function CountryTariffsScreen({ route, navigation }: Props) {
         buyTestID="tariff-buy"
       />}
       {loading && skeletonGate.visible && !skeletonGate.timedOut && <TariffPurchaseBarSkeleton bottomPadding={bottomPadding} />}
-      {notice !== null && <SwipeDialog style={styles.modalCard} onClose={() => setNotice(null)}
-        title={<Text style={styles.modalTitle} accessibilityRole="header">{notice.title}</Text>}>
-        <Text style={styles.modalText} selectable>{notice.message}</Text>
-        <Pressable style={styles.retry} onPress={() => setNotice(null)} accessibilityRole="button" testID="tariff-notice-close"><Text style={styles.buttonText}>Готово</Text></Pressable>
-      </SwipeDialog>}
     </View>
   );
 }
@@ -174,11 +160,6 @@ const styles = StyleSheet.create({
   packageTitle: { flexShrink: 1, fontFamily: displayFont, fontSize: 22, lineHeight: 28, fontWeight: '900', letterSpacing: -0.44, color: colors.text },
   packageBottom: { flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'space-between' },
   packagePrice: { fontFamily, fontSize: 16, lineHeight: 22, fontWeight: '600', letterSpacing: -0.064, color: 'rgba(255,255,255,0.7)', flexShrink: 1 },
-  buttonText: { fontFamily, fontSize: 16, lineHeight: 22, fontWeight: '600', color: colors.text },
   statusText: { fontFamily, fontSize: 14, lineHeight: 20, color: colors.mutedText, textAlign: 'center' },
-  retry: { borderRadius: 16, borderCurve: 'continuous', backgroundColor: colors.tariffAccent, paddingHorizontal: 24, paddingVertical: 14, alignItems: 'center' },
   pressed: { opacity: 0.8 },
-  modalCard: { width: '100%', maxWidth: 420, padding: 24, gap: 20, borderRadius: 24, borderCurve: 'continuous', backgroundColor: colors.surface },
-  modalTitle: { fontFamily: displayFont, fontSize: 22, lineHeight: 28, fontWeight: '900', color: colors.text },
-  modalText: { fontFamily, fontSize: 16, lineHeight: 24, color: colors.text },
 });

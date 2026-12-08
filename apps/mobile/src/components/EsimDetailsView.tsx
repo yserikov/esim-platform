@@ -1,14 +1,16 @@
 import { GlassActionButton } from './GlassActionButton';
 import { Image } from 'expo-image';
 import { useState, type PropsWithChildren } from 'react';
-import { Modal, Share } from 'react-native';
+import { Modal } from 'react-native';
+import { canShareLink, shareLink } from '../navigation/shareLink';
+import { orderPath } from '../navigation/sharePaths';
 import { ScrollView } from '../ui/ScrollView';
 import { AnimatedView, Pressable, View } from '../ui/Surface';
 import { fonts, StyleSheet } from '../ui/design';
 import { Text } from '../ui/Text';
 import type { OrderData } from '../../../../packages/shared/contracts/checkout';
 import type { CatalogEsim } from '../../../../packages/shared/contracts/catalog';
-import { orderCountry, orderDataLabel, orderStateLabel } from '../orders/display';
+import { orderCountry, orderStateLabel } from '../orders/display';
 import { formatDuration } from '../tariffs/tariffs';
 import { CountryFlag } from './CountryFlag';
 import { EsimAllowance } from './EsimAllowance';
@@ -34,7 +36,6 @@ export function EsimDetailsView({ order, country, initialTopUp = false, topInset
   onBack: () => void; onInstall: () => void; onCatalog: () => void;
 }) {
   const [topUp, setTopUp] = useState(initialTopUp);
-  const [error, setError] = useState('');
   const duration = formatDuration(order.tariff.duration);
   const destination = country ? { ...country, image_url: country.image_url ?? order.esim.image } : orderCountry(order);
   const network = country?.network?.trim();
@@ -44,17 +45,12 @@ export function EsimDetailsView({ order, country, initialTopUp = false, topInset
     ['Активирована', displayDate(order.activated_at)],
     ['Истекает', displayDate(order.expires_at, true)],
   ];
-  const share = async () => {
-    try { await Share.share({ message: `${order.esim.name} · ${orderDataLabel(order)} · ${duration}` }); }
-    catch { setError('Не удалось поделиться'); }
-  };
-
   return <View style={s.screen} testID="esim-details">
     <ScrollView style={s.scroll} contentInsetAdjustmentBehavior="never" contentContainerStyle={[s.content, { paddingTop: topInset + 8, paddingBottom: bottomInset + 20 }]}>
       <View style={s.nav}>
         <GlassActionButton action="back" onPress={onBack} />
         <Text style={[s.title, s.navTitle]} accessibilityRole="header">Моя eSIM</Text>
-        <GlassActionButton action="share" onPress={share} testID="esim-details-share" />
+        <GlassActionButton action="share" disabled={!canShareLink()} testID="esim-details-share" onPress={() => void shareLink(orderPath(order.id, true), 'ТурСим — Моя eSIM')} />
       </View>
       <View style={s.esimCard} testID="esim-details-card">
         <View style={s.destination}>
@@ -84,7 +80,6 @@ export function EsimDetailsView({ order, country, initialTopUp = false, topInset
           <Text style={[s.detailText, s.detailValue]}>{value}</Text>
         </View>)}
       </View>
-      {!!error && <Text style={s.muted} accessibilityRole="alert">{error}</Text>}
     </ScrollView>
     {topUp && <TopUpSheet onClose={() => setTopUp(false)}>
       <Text style={s.muted}>Пополнение и смена страны на этой eSIM пока недоступны.</Text>

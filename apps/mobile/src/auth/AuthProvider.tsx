@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { AppState } from 'react-native';
 
 import type { AuthUser, SessionResponse } from '../../../../packages/shared/contracts/auth';
-import { AuthApiError, confirmNativeRefresh, updateProfile, logoutAuth, refreshAuth, sessionClient, verifyEmailCode } from '../api/auth';
+import { AuthApiError, confirmNativeRefresh, deleteAccountAuth, updateProfile, logoutAuth, refreshAuth, sessionClient, verifyEmailCode } from '../api/auth';
 import { loadOfflineUser, loadRefreshToken, saveOfflineUser, saveRefreshToken } from './sessionStorage';
 import { eraseOfflineOrders } from '../orders/offlineOrders';
 import { onUnauthorized } from './unauthorized';
@@ -18,6 +18,7 @@ type AuthContextValue = {
   retryRestore: () => Promise<void>;
   signIn: (challengeId: string, code: string) => Promise<void>;
   signOut: () => Promise<void>;
+  deleteAccount: () => Promise<void>;
   saveProfile: (name: string, avatar: string | null) => Promise<void>;
 };
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -125,14 +126,22 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }
   }, [accept]);
 
-  const signOut = useCallback(async () => {
+  const endSession = useCallback(async (deleteAccount = false) => {
     if (signingOut.current) return;
     signingOut.current = true;
     try {
       await pendingRefresh.current?.catch(() => {});
-      const token = await loadRefreshToken();
-      await logoutAuth(sessionRef.current?.access_token || null, token);
-      await saveRefreshToken(null);
+      if (deleteAccount) {
+        const current = sessionRef.current;
+        if (!current) throw new Error('Войдите в аккаунт');
+        await deleteAccountAuth(current.access_token);
+        // Server-side revocation has already succeeded even if secure storage is unavailable.
+        await saveRefreshToken(null).catch(() => {});
+      } else {
+        const token = await loadRefreshToken();
+        await logoutAuth(sessionRef.current?.access_token || null, token);
+        await saveRefreshToken(null);
+      }
       eraseOfflineOrders(sessionRef.current?.user.id ?? await loadOfflineUser().catch(() => null));
       await saveOfflineUser(null).catch(() => {});
       sessionRef.current = null;
@@ -140,8 +149,14 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setOfflineUserId(null);
       setExpired(false);
       setRestoreError(null);
+    } catch (error) {
+      if (deleteAccount && error instanceof AuthApiError && error.status === 401) {
+        signingOut.current = false;
+        void restore().catch(() => {});
+      }
+      throw error;
     } finally { signingOut.current = false; }
-  }, []);
+  }, [restore]);
 
   const saveProfile = async (name: string, avatar: string | null) => {
     const current = sessionRef.current;
@@ -154,7 +169,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
   };
 
   return <AuthContext.Provider value={{ user: session?.user || null, accessToken: session?.access_token || null, loading, expired, offlineUserId,
-    acknowledgeExpiry: () => setExpired(false), restoreError, retryRestore: restore, signIn, signOut, saveProfile }}>{children}</AuthContext.Provider>;
+    acknowledgeExpiry: () => setExpired(false), restoreError, retryRestore: restore, signIn,
+    signOut: () => endSession(), deleteAccount: () => endSession(true), saveProfile }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

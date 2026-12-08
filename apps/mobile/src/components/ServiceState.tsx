@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { Platform, useWindowDimensions } from 'react-native';
+import { Platform, useWindowDimensions, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors } from '../theme';
@@ -57,10 +57,12 @@ export function ServiceState({ kind, primary, secondary, description }: {
   </ScrollView>;
 }
 
-export function ServiceButton({ label, onPress, disabled, secondary, compact }: Action & { secondary?: boolean; compact?: boolean }) {
+export function ServiceButton({ label, onPress, disabled, secondary, compact, style, textStyle }: Action & {
+  secondary?: boolean; compact?: boolean; style?: StyleProp<ViewStyle & { cornerSmoothing?: number }>; textStyle?: StyleProp<TextStyle>;
+}) {
   return <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityState={{ disabled: !!disabled }}
-    style={({ pressed }) => [styles.button, secondary && styles.secondary, compact && styles.compact, (pressed || disabled) && styles.dimmed]}>
-    <Text style={styles.buttonText}>{label}</Text>
+    style={({ pressed }) => [styles.button, secondary && styles.secondary, compact && styles.compact, style, (pressed || disabled) && styles.dimmed]}>
+    <Text style={[styles.buttonText, textStyle]}>{label}</Text>
   </Pressable>;
 }
 

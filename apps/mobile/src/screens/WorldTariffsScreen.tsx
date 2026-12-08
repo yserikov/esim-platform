@@ -8,7 +8,7 @@ import { View } from '../ui/Surface';
 
 export function WorldTariffsScreen({ route, navigation }: NativeStackScreenProps<RootStackParamList, 'WorldTariffs'>) {
   const catalog = useCatalogCategories();
-  const bundle = route.params.bundle ?? (catalog.state.status === 'ready' ? getGlobalBundle(catalog.state.categories) : null);
+  const bundle = route.params?.bundle ?? (catalog.state.status === 'ready' ? getGlobalBundle(catalog.state.categories) : null);
 
   return <View style={{ flex: 1 }} testID="screen-world">
     <WorldTariffsPanel {...route.params} bundle={bundle} catalogState={catalog.state} onReloadCatalog={catalog.reload} onBack={() => navigation.goBack()} />

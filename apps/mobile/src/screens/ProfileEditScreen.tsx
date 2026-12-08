@@ -1,9 +1,10 @@
 import { GlassActionButton } from '../components/GlassActionButton';
+import { AccountDeletionSheet } from '../components/AccountDeletionSheet';
 import { useRef, useState } from 'react';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, manipulateAsync, SaveFormat, type ImageManipulatorContext, type ImageRef } from 'expo-image-manipulator';
-import { KeyboardAvoidingView, Platform } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform } from 'react-native';
 import { ScrollView } from '../ui/ScrollView';
 import { Pressable, View } from '../ui/Surface';
 import { fonts, StyleSheet } from '../ui/design';
@@ -47,7 +48,10 @@ export function ProfileEditScreen({ navigation }: NativeStackScreenProps<RootSta
   const insets = useSafeAreaInsets();
   const [name, setName] = useState(auth.user?.display_name || auth.user?.email.split('@')[0] || '');
   const [avatar, setAvatar] = useState(auth.user?.avatar ?? null);
-  const [busy, setBusy] = useState(false);
+  const [action, setAction] = useState<'save' | 'sign-out' | 'delete' | null>(null);
+  const busy = action !== null;
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const deleting = useRef(false);
   const [choosing, setChoosing] = useState(false);
   const choosingPhoto = useRef(false);
   const [error, setError] = useState('');
@@ -72,10 +76,31 @@ export function ProfileEditScreen({ navigation }: NativeStackScreenProps<RootSta
   };
   const save = async () => {
     if (busy || choosingPhoto.current || !name.trim()) return;
-    setBusy(true); setError('');
+    setAction('save'); setError('');
     try { await auth.saveProfile(name.trim(), avatar); navigation.goBack(); }
     catch (e) { setError(e instanceof Error ? e.message : 'Не удалось сохранить профиль'); }
-    finally { setBusy(false); }
+    finally { setAction(null); }
+  };
+  const signOut = async () => {
+    if (busy || choosingPhoto.current) return;
+    setAction('sign-out');
+    setError('');
+    try { await auth.signOut(); navigation.goBack(); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Не удалось выйти из аккаунта'); }
+    finally { setAction(null); }
+  };
+  const deleteAccount = async () => {
+    if (!online || busy || choosingPhoto.current || deleting.current) return;
+    deleting.current = true;
+    setAction('delete');
+    setError('');
+    try {
+      await auth.deleteAccount();
+      setConfirmDelete(false);
+      if (navigation.isFocused()) navigation.goBack();
+    }
+    catch (e) { setError(e instanceof Error ? e.message : 'Не удалось удалить аккаунт'); }
+    finally { deleting.current = false; setAction(null); }
   };
   return <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content, { paddingTop: (Platform.OS === 'web' ? 48 : insets.top) + 8 }]}>
@@ -87,21 +112,48 @@ export function ProfileEditScreen({ navigation }: NativeStackScreenProps<RootSta
         <View style={s.navSide}>
           <Pressable disabled={!online || busy || choosing || !name.trim()} onPress={save} accessibilityRole="button" style={s.save}>
             <Text style={s.saveText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
-              {busy ? 'Сохраняем…' : 'Сохранить'}
+              {action === 'save' ? 'Сохраняем…' : 'Сохранить'}
             </Text>
           </Pressable>
         </View>
       </View>
       <Pressable onPress={choosePhoto} disabled={busy || choosing} accessibilityRole="button" accessibilityLabel="Выбрать фото"
-        accessibilityState={{ busy: choosing }} style={s.avatar}>{avatar ? <Image source={{ uri: avatar }} style={s.avatarImage} /> : <Image source={require('../../assets/mvp/107dc.svg')} style={{ width: 40, height: 40 }} />}</Pressable>
-      <Pressable onPress={choosePhoto} disabled={busy || choosing} accessibilityRole="button">
-        <Text style={[s.link, s.center]} accessibilityLiveRegion="polite">{choosing ? 'Готовим фото…' : avatar ? 'Изменить фото' : 'Добавить фото'}</Text>
+        accessibilityState={{ busy: choosing }} style={[s.avatar, !avatar && s.emptyAvatar]}>
+        {avatar ? <Image source={{ uri: avatar }} style={s.avatarImage} accessible={false} /> : <>
+          <View style={s.avatarPlaceholder}>
+            <Image source={require('../../assets/profile-edit/avatar.svg')} style={s.avatarIcon} accessible={false} />
+          </View>
+          <View style={s.avatarBadgeBorder}>
+            <View style={s.avatarBadge}>
+              <Image source={require('../../assets/profile-edit/avatar-pencil.svg')} style={s.avatarPencil} accessible={false} />
+            </View>
+          </View>
+        </>}
       </Pressable>
-      {avatar && <Pressable onPress={() => setAvatar(null)} disabled={busy || choosing}><Text style={[s.label, s.center]}>Удалить фото</Text></Pressable>}
+      {choosing ? <Text style={[s.link, s.center]} accessibilityLiveRegion="polite">Готовим фото…</Text> : avatar && (
+        <Pressable onPress={choosePhoto} disabled={busy} accessibilityRole="button">
+          <Text style={[s.link, s.center]}>Изменить фото</Text>
+        </Pressable>
+      )}
       <Text style={s.label}>Имя</Text><TextInput testID="profile-name-input" accessibilityLabel="Имя" value={name} onChangeText={setName} maxLength={80} editable={!busy} style={s.input} selectionColor={colors.accent} />
       <Text style={s.label}>Почта</Text><View style={s.email}><Text style={s.emailText}>{auth.user?.email}</Text><Image source={require('../../assets/mvp/3efc7.svg')} style={s.icon} /></View><Text style={s.hint}>Почта — вход в аккаунт, изменить её нельзя</Text>
-      {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
+      {!!error && !confirmDelete && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
+      <Pressable onPress={() => void signOut()} disabled={busy || choosing} accessibilityRole="button"
+        testID="profile-sign-out" style={s.signOut}>
+        <Text style={s.signOutText}>{action === 'sign-out' ? 'Выходим…' : 'Выйти из аккаунта'}</Text>
+      </Pressable>
+      <Pressable onPress={() => { Keyboard.dismiss(); setError(''); setConfirmDelete(true); }} disabled={!online || busy || choosing}
+        accessibilityRole="button" accessibilityState={{ busy: action === 'delete' }}
+        testID="profile-delete-account" style={s.deleteButton}>
+        <Text style={s.deleteText}>{action === 'delete' ? 'Удаляем…' : 'Удалить аккаунт'}</Text>
+      </Pressable>
     </ScrollView>
+    {confirmDelete && <AccountDeletionSheet accessToken={auth.accessToken} busy={action === 'delete'} online={online}
+      error={error} onConfirm={() => void deleteAccount()} onClose={() => {
+        if (deleting.current) return;
+        setError('');
+        setConfirmDelete(false);
+      }} />}
   </KeyboardAvoidingView>;
 }
 const s = StyleSheet.create({
@@ -112,7 +164,18 @@ const s = StyleSheet.create({
   title: { flex: 1, minWidth: 0, fontFamily: fonts.display, fontSize: 20, lineHeight: 25, fontWeight: '900', letterSpacing: -0.4, color: colors.text, textAlign: 'center' },
   save: { minHeight: 40, justifyContent: 'center' },
   saveText: { fontFamily: fonts.display, fontSize: 16, lineHeight: 25, fontWeight: '900', letterSpacing: -0.32, color: colors.accent, textAlign: 'right' },
+  signOut: { marginTop: 24, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 16, backgroundColor: colors.surface },
+  signOutText: { fontFamily: fonts.text, fontSize: 16, lineHeight: 22, color: colors.mutedText },
+  deleteButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  deleteText: { fontFamily: fonts.text, fontSize: 14, lineHeight: 20, fontWeight: '700', color: '#FF6262' },
   link: { color: colors.accent, fontSize: 16, fontWeight: '700' }, center: { textAlign: 'center', marginBottom: 16 },
-  avatar: { alignSelf: 'center', width: 96, height: 96, borderRadius: 48, borderCurve: 'continuous', backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', marginBottom: 16 }, avatarImage: { width: 96, height: 96 },
+  avatar: { alignSelf: 'center', width: 96, height: 96, marginBottom: 16 },
+  emptyAvatar: { marginBottom: 4 },
+  avatarImage: { width: 96, height: 96, borderRadius: 48 },
+  avatarPlaceholder: { width: 96, height: 96, borderRadius: 48, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' },
+  avatarIcon: { width: 39.1, height: 39.6503 },
+  avatarBadgeBorder: { position: 'absolute', top: 63, left: 63, padding: 3, borderRadius: 19, backgroundColor: colors.background },
+  avatarBadge: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.tariffAccent, alignItems: 'center', justifyContent: 'center' },
+  avatarPencil: { width: 18, height: 18 },
   label: { color: colors.mutedText, fontSize: 14, fontWeight: '600', marginTop: 20, marginBottom: 12 }, input: { height: 56, borderRadius: 16, borderCurve: 'continuous', borderWidth: 2, borderColor: colors.tariffAccent, backgroundColor: colors.surface, color: colors.text, fontSize: 18, paddingHorizontal: 16 }, email: { height: 56, borderRadius: 16, borderCurve: 'continuous', backgroundColor: colors.surface, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, emailText: { color: colors.mutedText, fontSize: 18 }, hint: { color: colors.mutedText, fontSize: 13, marginTop: 12 }, error: { color: '#ff9999', marginTop: 16 },
 });

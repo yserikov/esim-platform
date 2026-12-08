@@ -1,6 +1,7 @@
-import { SwipeDialog } from './SwipeDialog';
+import { canShareLink, shareLink } from '../navigation/shareLink';
+import { tariffPath, worldPath } from '../navigation/sharePaths';
 import { Image } from 'expo-image';
-import { Platform, Share } from 'react-native';
+import { Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TariffPurchaseBar } from './TariffPurchaseBar';
 import { TariffDiscountBadge } from './TariffDiscountBadge';
@@ -53,7 +54,6 @@ export function WorldTariffsPanel({ bundle, onReloadCatalog, catalogState, onBac
   const [durationSelection, setDurationSelection] = useState<string | null>(null);
   const [tariffSelection, setTariffSelection] = useState<string | null>(null);
   const [countriesOpen, setCountriesOpen] = useState(false);
-  const [shareText, setShareText] = useState<string | null>(null);
   const countries = useMemo(() => catalogState.status === 'ready' ? getCountries(catalogState.categories) : [], [catalogState]);
   const featured = featuredCodes.flatMap(code => countries.filter(country => country.country_iso2?.toUpperCase() === code));
   const remaining = countries.length - featured.length;
@@ -69,9 +69,7 @@ export function WorldTariffsPanel({ bundle, onReloadCatalog, catalogState, onBac
     const message = selected
       ? `Весь мир — ${formatDataAmount(selected)} · ${formatDuration(selected.duration)} · ${formatTariffPrice(selected)}`
       : 'ТурСим — Весь мир';
-    if (Platform.OS === 'web') { setShareText(message); return; }
-    try { await Share.share({ message }); }
-    catch { setShareText(message); }
+    await shareLink(bundle ? tariffPath(bundle.id, selected?.id) : worldPath, message);
   };
 
   return <View style={styles.screen} testID="world-tariffs-panel">
@@ -86,7 +84,7 @@ export function WorldTariffsPanel({ bundle, onReloadCatalog, catalogState, onBac
       </View>
       <View style={styles.nav}>
         <GlassActionButton action="back" onPress={onBack} testID="world-back" />
-        <GlassActionButton action="share" onPress={share} testID="world-share" />
+        <GlassActionButton action="share" disabled={!canShareLink()} onPress={share} testID="world-share" />
       </View>
       <View style={styles.heroSpace} />
       <TariffHeroHeading {...worldTariffHeading} />
@@ -145,10 +143,6 @@ export function WorldTariffsPanel({ bundle, onReloadCatalog, catalogState, onBac
     {data && selected && <TariffPurchaseBar tariff={selected} bottomPadding={bottom} disabled={!online}
       onBuy={() => navigation.navigate('Checkout', { country: data.esim, tariff: selected })}
       testID="world-purchase" buyTestID="world-buy" />}
-    {shareText !== null && <SwipeDialog style={styles.shareCard} onClose={() => setShareText(null)} backdropColor="rgba(0,0,0,0.6)"
-      title={<Text style={styles.buttonText} selectable>{shareText}</Text>}>
-      <Pressable style={styles.retry} accessibilityRole="button" onPress={() => setShareText(null)}><Text style={styles.buttonText}>Готово</Text></Pressable>
-    </SwipeDialog>}
     {countriesOpen && <CatalogCountrySheet countries={countries} title="Страны каталога" subtitle="Покрытие пакета нужно уточнить"
       loading={catalogState.status === 'loading'} error={catalogState.status === 'error' ? catalogState.message : undefined} onRetry={onReloadCatalog}
       onClose={() => setCountriesOpen(false)} onSelectCountry={country => navigation.navigate('CountryTariffs', { country })} onSupport={() => navigation.navigate('Help')} testID="world-country-sheet" />}
@@ -180,7 +174,6 @@ const styles = StyleSheet.create({
   packageData: { fontFamily: displayFont, fontSize: 22, lineHeight: 28, fontWeight: '900', letterSpacing: -0.44, color: colors.text },
   unitPrice: { fontSize: 13, lineHeight: 16, color: '#8C8C99' },
   packagePrice: { fontSize: 16, lineHeight: 22, fontWeight: '600', letterSpacing: -0.064, color: 'rgba(255,255,255,0.7)', flexShrink: 1 },
-  shareCard: { borderRadius: 24, borderCurve: 'continuous', gap: 16, padding: 20, backgroundColor: colors.surface },
   buttonText: { fontFamily, fontSize: 16, lineHeight: 22, fontWeight: '600', letterSpacing: -0.064, color: colors.text },
   status: { paddingVertical: 24, gap: 16, alignItems: 'center' },
   statusText: { fontFamily, fontSize: 14, lineHeight: 20, color: colors.mutedText, textAlign: 'center' },

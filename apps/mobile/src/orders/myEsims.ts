@@ -19,6 +19,18 @@ function observedRemaining({ tariff, remaining }: TrafficOrder): number | null {
   return typeof from === 'number' && typeof to === 'number' ? remaining.amount * (from / to) : null;
 }
 
+export function formatTotalRemaining(orders: readonly TrafficOrder[]): string | null {
+  let megabytes = 0;
+  for (const { remaining } of orders) {
+    if (!remaining || !Number.isFinite(remaining.amount) || remaining.amount < 0 || !units[remaining.unit]) return null;
+    megabytes += remaining.amount * units[remaining.unit];
+  }
+  if (!orders.length) return null;
+  if (megabytes >= 1000) return `${formatAmount(megabytes / 1000)} ГБ`;
+  if (megabytes > 0 && megabytes < 1) return `${formatAmount(megabytes * 1000)} КБ`;
+  return `${formatAmount(megabytes)} МБ`;
+}
+
 export function trafficDisplay(order: TrafficOrder & Partial<Pick<OrderData, 'items'>>) {
   const total = order.tariff.data_amount;
   const unlimited = total.amount === 0 && order.items?.some(item => /безлимит|unlimited/i.test(item.display_name));
