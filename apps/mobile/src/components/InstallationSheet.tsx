@@ -31,6 +31,23 @@ type Props = {
   statusError?: string | null;
 };
 
+function QrLoader() {
+  return <ActivityIndicator animating color={colors.tariffAccent} size="large" accessible
+    accessibilityRole="progressbar" accessibilityLabel="Загружаем QR-код" accessibilityState={{ busy: true }}
+    testID="installation-qr-loader" />;
+}
+
+function QrPreview({ url, onError }: { url: string; onError: () => void }) {
+  const [displayed, setDisplayed] = useState(false);
+  return <>
+    <Image source={{ uri: url }} cachePolicy="none" style={styles.qrImage} contentFit="contain"
+      transition={{ duration: 240, effect: 'cross-dissolve', timing: 'ease-out' }}
+      onDisplay={() => setDisplayed(true)} onError={onError} accessible={displayed}
+      accessibilityLabel="QR-код для установки вашей eSIM" testID="installation-qr-image" />
+    {!displayed && <View pointerEvents="none" style={styles.qrLoadingOverlay}><QrLoader /></View>}
+  </>;
+}
+
 export function InstallationSheet({ order, topInset, bottomInset, onClose, onRefresh, refreshing, loadQr, initialMethod = 'quick', previewQuickSupported, statusError }: Props) {
   const [method, setMethod] = useState<InstallationMethod>(initialMethod);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -144,10 +161,8 @@ export function InstallationSheet({ order, topInset, bottomInset, onClose, onRef
         {method === 'qr' && <>
           <View style={styles.qrCard} testID="installation-qr-card">
             <View style={styles.qrWhite} testID="installation-qr-frame">
-              {qrReady ? <Image source={{ uri: qrUrl }} cachePolicy="none" style={styles.qrImage} contentFit="contain"
-                transition={{ duration: 240, effect: 'cross-dissolve', timing: 'ease-out' }} onError={() => setFailedQrUrl(qrUrl)}
-                accessibilityLabel="QR-код для установки вашей eSIM" testID="installation-qr-image" />
-                : waitingForQr ? <View accessible accessibilityRole="progressbar" accessibilityLabel="Загружаем QR-код" accessibilityState={{ busy: true }} />
+              {qrReady ? <QrPreview key={qrUrl} url={qrUrl} onError={() => setFailedQrUrl(qrUrl)} />
+                : waitingForQr ? <QrLoader />
                 : <Pressable onPress={() => { setFailedQrUrl(null); onRefresh(); }} disabled={!online} accessibilityRole="button" testID="installation-qr-refresh">
                   <Text style={styles.qrRetry}>Обновить QR-код</Text>
                 </Pressable>}
@@ -216,6 +231,7 @@ const styles = StyleSheet.create({
   qrCard: { flexGrow: 1, flexShrink: 0, minHeight: 308, paddingHorizontal: 16, paddingVertical: 20, gap: 14, alignItems: 'center', borderRadius: 24, borderCurve: 'continuous', backgroundColor: colors.surface },
   qrWhite: { width: 204, height: 204, alignItems: 'center', justifyContent: 'center', borderRadius: 20, borderCurve: 'continuous', backgroundColor: '#FFFFFF' },
   qrImage: { width: 176, height: 176 },
+  qrLoadingOverlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   qrRetry: { fontFamily, fontSize: 14, lineHeight: 20, fontWeight: '600', color: colors.ink, textAlign: 'center' },
   actions: { flexDirection: 'row', flexShrink: 0, gap: 8 },
   secondary: { flex: 1, height: 56, borderRadius: 16, borderCurve: 'continuous', backgroundColor: colors.selectedTab, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },

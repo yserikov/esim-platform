@@ -17,10 +17,11 @@ import { useTabBarIndicator, type TabLayout } from './tab-bar/useTabBarIndicator
 export function FloatingTabBar({ state, navigation, isFocused }: BottomTabBarProps & { isFocused: boolean }) {
   const insets = useSafeAreaInsets();
   const [layouts, setLayouts] = useState<Record<string, TabLayout>>({});
-  const activeRouteKey = state.routes[state.index].key;
+  const activeRoute = state.routes[state.index];
+  const activeRouteKey = activeRoute.key;
   const activeLayout = layouts[activeRouteKey];
   const { reduceMotion, reduceTransparency } = useTabBarAccessibility();
-  const indicator = useTabBarIndicator(activeRouteKey, activeLayout, reduceMotion, isFocused);
+  const indicator = useTabBarIndicator(activeRouteKey, activeLayout, reduceMotion || activeRoute.name === 'Profile', isFocused);
 
   return <NativeView pointerEvents="box-none" style={[
     styles.container,

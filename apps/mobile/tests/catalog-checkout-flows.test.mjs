@@ -770,6 +770,8 @@ test('My eSIMs opens quick installation first and keeps the QR frame in place wh
     assert.equal(qrFrame.props.style.height, 204);
     assert.equal(qrFrame.findAllByType('Text').length, 0);
     assert.equal(node('installation-qr-image', 'Image'), undefined);
+    const qrLoader = () => node('installation-qr-loader', 'ActivityIndicator');
+    assert.equal(qrLoader().props.animating, true);
     const delivered = { ...orders[2], payment: { state: 'captured' } };
     orderStatusById.ge = { order: delivered, loading: false, error: null };
     await act(() => screen.update(React.createElement(screen.root.type)));
@@ -781,6 +783,9 @@ test('My eSIMs opens quick installation first and keeps the QR frame in place wh
     assert.equal(node('installation-qr-frame', 'View'), qrFrame);
     assert.deepEqual(qrImage.props.source, { uri: qrUrl });
     assert.deepEqual(qrImage.props.transition, { duration: 240, effect: 'cross-dissolve', timing: 'ease-out' });
+    assert.ok(qrLoader(), 'the loader remains while the QR image downloads');
+    await act(() => qrImage.props.onDisplay());
+    assert.equal(qrLoader(), undefined);
     for (const [action, source] of [['share', '../../assets/mvp/f4b30.svg'], ['save', '../../assets/installation/download.svg']]) {
       const icon = node(`installation-${action}`).findByType('Image');
       assert.equal(icon.props.source, source);
@@ -789,6 +794,7 @@ test('My eSIMs opens quick installation first and keeps the QR frame in place wh
     await act(() => qrImage.props.onError());
     assert.equal(node('installation-qr-frame', 'View'), qrFrame);
     assert.ok(node('installation-qr-refresh'));
+    assert.equal(qrLoader(), undefined);
     await act(() => node('installation-tab-quick').props.onPress());
     const toggle = () => node('installation-instructions');
     const installationScroll = node('installation-scroll', 'ScrollView');

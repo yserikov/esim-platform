@@ -5,6 +5,7 @@
     "scheme": "tursim",
     "version": "0.1.0",
     "orientation": "portrait",
+    "icon": "./assets/app-icon.png",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#141416",
     "ios": {

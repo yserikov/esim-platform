@@ -128,6 +128,19 @@ test('Reduce Motion keeps selection changes immediate and never starts a spring'
   } finally { await act(() => app.renderer.unmount()); }
 });
 
+test('opening Profile moves the tab highlight off Savings immediately', async () => {
+  const app = await mount();
+  try {
+    for (const [index, tab] of app.tabs.entries()) {
+      await act(() => app.node('tab-' + tab.testId).props.onLayout({ nativeEvent: { layout: { x: 6 + index * 66, width: 64, height: 52 } } }));
+    }
+    await app.update(3);
+    await app.update(4);
+    assert.equal(app.animations.length, 1);
+    assert.equal(app.node('tab-active-background').props.style[1].transform[0].translateX.value, 270);
+  } finally { await act(() => app.renderer.unmount()); }
+});
+
 test('iOS uses the shared tab icons and keeps native glass and spring transitions', async () => {
   const app = await mount({ platform: 'ios', liquidGlass: true });
   try {
