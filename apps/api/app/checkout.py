@@ -3,11 +3,10 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials
-from pydantic import BaseModel
-
 from app.auth import AuthError, bearer, bearer_scheme, check_origin
 from app.auth_models import AuthErrorResponse
 from app.order_models import CheckoutOrderRequest, CheckoutSelection, CheckoutSummary, CheckoutSummaryResponse, OrderEnvelope, OrdersEnvelope
+from app.savings import SavingsBalance
 
 router = APIRouter(tags=["checkout"], responses={status: {"model": AuthErrorResponse} for status in (401, 403, 404, 409, 422, 429, 502, 503, 504)})
 
@@ -20,16 +19,14 @@ def user(request):
     return request.app.state.auth.me(token)
 
 
-class SavingsBalance(BaseModel):
-    amount_rub: int
-
-
-@router.get("/api/me/savings", response_model=SavingsBalance, summary="Доступный баланс копилки")
+@router.get("/api/me/savings", response_model=SavingsBalance, response_model_exclude_none=True, summary="Доступный баланс копилки")
 async def savings_balance(request: Request, response: Response,
                           credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme)):
     account = user(request)
     response.headers["Cache-Control"] = "no-store"
     order_service = request.app.state.orders
+    if order_service.cashback is not None:
+        return order_service.cashback.balance(str(account.id))
     cursor = None
     seen_cursors: set[str] = set()
     while True:

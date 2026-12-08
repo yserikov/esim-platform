@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     esim_payment_return_url: str | None = Field(default=None, max_length=512)
     esim_payment_allowed_hosts: list[str] = ["payform.aurapay.tech"]
     orders_database_path: Path = REPOSITORY_ROOT / "apps/api/var/orders.sqlite3"
+    savings_cashback_start_at: AwareDatetime | None = None
 
     # SQLite storage is intended for local authentication tests.
     smtp_host: str = "smtp.gmail.com"

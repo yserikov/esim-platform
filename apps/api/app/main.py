@@ -1,5 +1,6 @@
+import asyncio
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timezone
 from typing import Annotated, Literal
 from uuid import UUID
@@ -44,7 +45,16 @@ def create_app(
             application.state.orders = OrdersService(client, settings, clock=auth_clock)
             if not catalog_configured():
                 logger.warning("Provider keys are not configured; catalog will return 503")
-            yield
+            worker = None
+            if application.state.orders.cashback is not None:
+                worker = asyncio.create_task(application.state.orders.reconcile_cashback(application.state.auth))
+            try:
+                yield
+            finally:
+                if worker is not None:
+                    worker.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await worker
 
     def catalog_configured() -> bool:
         return bool(settings.esim_partner_token.get_secret_value().strip() and settings.esim_publishable_key.get_secret_value().strip())

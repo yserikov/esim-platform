@@ -1,7 +1,9 @@
 from collections import OrderedDict
+import asyncio
 from datetime import datetime, timezone
 from decimal import Decimal
 import json
+import logging
 import re
 import time
 from urllib.parse import urlsplit
@@ -16,7 +18,10 @@ from app.models import CatalogEsim, CatalogTariff
 from app.order_models import CheckoutSummary, OrderEnvelope, OrdersEnvelope, ProviderSummaryEnvelope
 from app.order_store import OrderStore
 from app.provider import CatalogError
+from app.savings import CashbackStore
 from app.sdk import CatalogTokenManager
+
+logger = logging.getLogger(__name__)
 
 
 def decimal(value):
@@ -28,6 +33,8 @@ class OrdersService:
         self.client, self.settings = client, settings
         self.clock = clock or time.time
         self.store = OrderStore(settings.orders_database_path)
+        start = settings.savings_cashback_start_at
+        self.cashback = CashbackStore(self.store, start) if start is not None else None
         self.tokens = OrderedDict()
         return_url = settings.esim_payment_return_url
         if return_url:
@@ -190,7 +197,29 @@ class OrdersService:
             raw = response.json()
         except ValueError:
             raise AuthError(502, "invalid_order_response", "Не удалось проверить данные заказа.") from None
-        return self.normalize(raw, user_id, order_id)
+        order = self.normalize(raw, user_id, order_id)
+        if self.cashback is not None:
+            self.cashback.observe(order, int(self.clock()))
+        return order
+
+    async def reconcile_cashback(self, auth):
+        while True:
+            try:
+                for row in self.cashback.due(int(self.clock())):
+                    order_id, user_id = row["id"], row["user_id"]
+                    if not auth.account_exists(user_id):
+                        self.cashback.defer(order_id, int(self.clock()) + 86400)
+                        continue
+                    try:
+                        await self.get(user_id, order_id)
+                    except AuthError as error:
+                        logger.warning("Cashback reconciliation failed for order %s: %s", order_id, error.code)
+                        self.cashback.defer(order_id, int(self.clock()) + max(300, error.retry_after or 0))
+                        if error.status == 429:
+                            break
+            except Exception:
+                logger.exception("Cashback reconciliation batch failed")
+            await asyncio.sleep(15)
 
     async def create(self, user_id, quote_id):
         user_id, quote_id = str(user_id), str(quote_id)

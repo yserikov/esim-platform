@@ -29,6 +29,17 @@ CREATE TABLE IF NOT EXISTS owned_orders (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS owned_orders_user ON owned_orders(user_id);
+CREATE TABLE IF NOT EXISTS savings_cashback_orders (
+  order_id TEXT PRIMARY KEY REFERENCES owned_orders(id),
+  next_check_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS savings_cashback_entries (
+  order_id TEXT NOT NULL REFERENCES savings_cashback_orders(order_id),
+  kind TEXT NOT NULL CHECK (kind IN ('pending', 'settled', 'cancelled', 'refunded')),
+  amount_kopecks INTEGER NOT NULL CHECK (amount_kopecks >= 0),
+  occurred_at TEXT NOT NULL,
+  PRIMARY KEY (order_id, kind)
+);
 """
 
 

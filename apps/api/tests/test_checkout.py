@@ -44,7 +44,8 @@ class Provider:
         amount = record['amount']
         payment_state = record.get('payment_state', 'pending' if state == 'pending_payment' else 'captured')
         return {'data': {
-            'id': order_id, 'order_number': 10001, 'state': state, 'created_at': datetime.now(timezone.utc).isoformat(),
+            'id': order_id, 'order_number': 10001, 'state': state,
+            'created_at': record.get('created_at', datetime.now(timezone.utc).isoformat()),
             'total_amount_minor': amount, 'total_currency': 'RUB',
             'esim': {'id': ESIM_ID, 'name': 'Турция', 'image': None},
             'tariff': {'id': TARIFF_ID, 'data_amount': {'amount': 5, 'unit': 'GB'}, 'duration': {'amount': 15, 'unit': 'day'}},
@@ -55,6 +56,7 @@ class Provider:
                         'expires_at': (datetime.now(timezone.utc) + timedelta(minutes=20)).isoformat() if state == 'pending_payment' else None,
                         'failure_code': 'card_declined' if payment_state == 'failed' else None},
             'provision': record.get('provision'), 'remaining': None, 'esim_status': record.get('esim_status'),
+            'activated_at': record.get('activated_at'),
             'private_provider_field': 'never-return-this',
         }}
 
@@ -117,9 +119,10 @@ class Provider:
 
 
 @pytest.fixture
-def checkout_env(tmp_path):
+def checkout_env(tmp_path, request):
     provider, outbox, now = Provider(), [], [int(time.time())]
     settings = Settings(_env_file=None, esim_partner_token='sk_test_only', esim_publishable_key='pk_test_only',
+                        savings_cashback_start_at=getattr(request, 'param', None),
                         auth_database_path=tmp_path / 'auth.sqlite3', orders_database_path=tmp_path / 'orders.sqlite3',
                         auth_otp_secret='checkout-test-secret-' * 3, smtp_username='sender@example.com', smtp_password='test-only', mail_from='sender@example.com')
     app = create_app(settings, provider_transport=httpx.MockTransport(provider.dispatch), auth_mailer=lambda email, code: outbox.append((email, code)), auth_clock=lambda: now[0])
@@ -175,6 +178,85 @@ def test_savings_reports_only_a_verified_empty_account(checkout_env):
     unavailable = client.get('/api/me/savings', headers=headers)
     assert unavailable.status_code == 503
     assert unavailable.json()['error']['code'] == 'savings_unavailable'
+
+
+@pytest.mark.parametrize('checkout_env', ['2026-01-01T00:00:00Z'], indirect=True)
+def test_cashback_uses_captured_payment_and_first_registration(checkout_env):
+    client, provider, _, now, settings = checkout_env
+    headers, _ = login(checkout_env)
+    provider.amount = 45.50
+    order_id = create(client, headers, quote(client, headers)['quote_id']).json()['data']['id']
+    savings_url = '/api/me/savings'
+    order_url = f'/api/orders/{order_id}'
+
+    def balance():
+        response = client.get(savings_url, headers=headers)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    assert balance()['history'] == []
+    provider.orders[order_id].update(state='delivered', esim_status='activated')
+    assert client.get(order_url, headers=headers).status_code == 200
+    pending = balance()
+    assert pending['available_kopecks'] == 0
+    assert pending['pending_kopecks'] == 228
+    assert pending['history'][0]['pending'] is True
+
+    provider.orders[order_id]['activated_at'] = datetime.now(timezone.utc).isoformat()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert list(pool.map(lambda _: client.get(order_url, headers=headers).status_code, range(2))) == [200, 200]
+    settled = balance()
+    assert settled['available_kopecks'] == 228
+    assert settled['amount_rub'] == 2.28
+    assert settled['pending_kopecks'] == 0
+    assert len(settled['history']) == 1
+    assert settled['history'][0]['pending'] is False
+
+    other, _ = login(checkout_env, 'other@example.com')
+    assert client.get(savings_url, headers=other).json()['history'] == []
+    assert client.get(order_url, headers=other).status_code == 404
+    app = create_app(settings, provider_transport=httpx.MockTransport(provider.dispatch), auth_clock=lambda: now[0])
+    with TestClient(app) as restarted:
+        assert restarted.get(savings_url, headers=headers).json() == settled
+
+    provider.orders[order_id].update(state='cancelled', payment_state='captured')
+    assert client.get(order_url, headers=headers).status_code == 200
+    assert balance() == settled
+
+    provider.orders[order_id].update(state='cancelled', payment_state='refunded')
+    for _ in range(2):
+        assert client.get(order_url, headers=headers).status_code == 200
+    refunded = balance()
+    assert refunded['available_kopecks'] == 0
+    assert sorted(row['amount_kopecks'] for row in refunded['history']) == [-228, 228]
+    provider.orders[order_id].update(state='delivered', payment_state='captured')
+    assert client.get(order_url, headers=headers).status_code == 200
+    assert balance() == refunded
+
+    old_id = create(client, headers, quote(client, headers)['quote_id']).json()['data']['id']
+    provider.orders[old_id].update(state='delivered', created_at='2025-12-31T23:59:59Z',
+                                   activated_at=datetime.now(timezone.utc).isoformat())
+    assert client.get(f'/api/orders/{old_id}', headers=headers).status_code == 200
+    assert balance() == refunded
+
+
+@pytest.mark.parametrize('checkout_env', ['2026-01-01T00:00:00Z'], indirect=True)
+def test_cashback_worker_recovers_an_unobserved_order_after_restart(checkout_env):
+    client, provider, _, now, settings = checkout_env
+    headers, _ = login(checkout_env)
+    order_id = create(client, headers, quote(client, headers)['quote_id']).json()['data']['id']
+    provider.orders[order_id].update(state='delivered', activated_at=datetime.now(timezone.utc).isoformat())
+    app = create_app(settings, provider_transport=httpx.MockTransport(provider.dispatch), auth_clock=lambda: now[0])
+
+    with TestClient(app) as restarted:
+        deadline = time.monotonic() + 3
+        while True:
+            response = restarted.get('/api/me/savings', headers=headers)
+            assert response.status_code == 200, response.text
+            if response.json()['available_kopecks'] == 5845:
+                break
+            assert time.monotonic() < deadline, response.text
+            time.sleep(0.01)
 
 
 def test_personal_summary_and_payload_match_supplied_swagger(checkout_env):
