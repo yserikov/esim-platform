@@ -42,9 +42,10 @@ def subscriptions(request: Request, response: Response):
 @router.post('/api/me/coverage-subscriptions', response_model=CoverageSubscription)
 def subscribe(body: CoverageRequest, request: Request, response: Response):
     check_origin(request)
-    user = account(request)
     response.headers['Cache-Control'] = 'no-store'
     with request.app.state.auth.db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        user = account(request)
         initialize(conn)
         existing = conn.execute('SELECT status FROM coverage_subscriptions WHERE user_id=? AND country_iso2=?', (str(user.id), body.country_iso2)).fetchone()
         if not existing:
@@ -56,6 +57,7 @@ def subscribe(body: CoverageRequest, request: Request, response: Response):
             WHERE coverage_subscriptions.status IN ('cancelled','failed','notified')''',
             (str(uuid4()), str(user.id), body.country_iso2, datetime.now(timezone.utc).isoformat()))
         status = conn.execute('SELECT status FROM coverage_subscriptions WHERE user_id=? AND country_iso2=?', (str(user.id), body.country_iso2)).fetchone()['status']
+        conn.commit()
     return CoverageSubscription(country_iso2=body.country_iso2, status=status)
 
 @router.post('/api/me/coverage-subscriptions/cancel', response_model=CoverageSubscription)

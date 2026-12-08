@@ -168,8 +168,9 @@ class AuthService:
             raise AuthError(502, "mail_send_failed", "Не удалось отправить письмо. Попробуйте через минуту.", 60) from None
         with self.db() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            conn.execute("UPDATE auth_challenges SET status='superseded',code_hash='' WHERE email=? AND status='sent'", (email,))
-            conn.execute("UPDATE auth_challenges SET status='sent',expires_at=? WHERE id=?", (int(self.clock()) + self.settings.auth_otp_ttl_seconds, challenge_id))
+            if conn.execute("SELECT 1 FROM auth_challenges WHERE id=?", (challenge_id,)).fetchone():
+                conn.execute("UPDATE auth_challenges SET status='superseded',code_hash='' WHERE email=? AND status='sent'", (email,))
+                conn.execute("UPDATE auth_challenges SET status='sent',expires_at=? WHERE id=?", (int(self.clock()) + self.settings.auth_otp_ttl_seconds, challenge_id))
             conn.commit()
         return SendCodeResponse(challenge_id=challenge_id, email=email, expires_in=self.settings.auth_otp_ttl_seconds, resend_after_seconds=60)
 
@@ -259,12 +260,39 @@ class AuthService:
                 raise AuthError(401, "session_expired", "Войдите по почте ещё раз.")
             conn.commit()
 
+    def account_row(self, conn, access: str):
+        now = int(self.clock())
+        row = conn.execute("SELECT u.* FROM auth_users u JOIN auth_sessions s ON s.user_id=u.id WHERE s.access_hash=? AND s.access_expires_at>? AND s.expires_at>?", (self.token_hash(access), now, now)).fetchone()
+        if row is None:
+            raise AuthError(401, "session_expired", "Войдите по почте ещё раз.")
+        return row
+
     def me(self, access: str):
         with self.db() as conn:
-            row = conn.execute("SELECT u.* FROM auth_users u JOIN auth_sessions s ON s.user_id=u.id WHERE s.access_hash=? AND s.access_expires_at>? AND s.expires_at>?", (self.token_hash(access), int(self.clock()), int(self.clock()))).fetchone()
-            if row is None:
-                raise AuthError(401, "session_expired", "Войдите по почте ещё раз.")
-            return self.user(row)
+            return self.user(self.account_row(conn, access))
+
+    def account_exists(self, user_id: str) -> bool:
+        with self.db() as conn:
+            return conn.execute("SELECT 1 FROM auth_users WHERE id=?", (user_id,)).fetchone() is not None
+
+    def delete_account(self, access: str):
+        with self.db() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            user = self.account_row(conn, access)
+            user_id = user["id"]
+            # Coverage and support tables are created on first use.
+            tables = {row["name"] for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('coverage_subscriptions', 'support_messages')"
+            )}
+            if "coverage_subscriptions" in tables:
+                conn.execute("DELETE FROM coverage_subscriptions WHERE user_id=?", (user_id,))
+            if "support_messages" in tables:
+                conn.execute("DELETE FROM support_messages WHERE user_id=?", (user_id,))
+            conn.execute("DELETE FROM auth_profiles WHERE user_id=?", (user_id,))
+            conn.execute("DELETE FROM auth_sessions WHERE user_id=?", (user_id,))
+            conn.execute("DELETE FROM auth_challenges WHERE email=?", (user["email"],))
+            conn.execute("DELETE FROM auth_users WHERE id=?", (user_id,))
+            conn.commit()
 
     def logout(self, refresh: str | None, access: str | None):
         with self.db() as conn:
@@ -360,8 +388,22 @@ def update_profile(body: ProfileUpdateRequest, request: Request, response: Respo
     if not token:
         raise AuthError(401, "session_expired", "Войдите по почте ещё раз.")
     service = request.app.state.auth
-    user = service.me(token)
     with service.db() as conn:
-        conn.execute("INSERT INTO auth_profiles(user_id, display_name, avatar) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET display_name=excluded.display_name, avatar=excluded.avatar", (str(user.id), body.display_name, body.avatar))
+        conn.execute("BEGIN IMMEDIATE")
+        user = service.account_row(conn, token)
+        conn.execute("INSERT INTO auth_profiles(user_id, display_name, avatar) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET display_name=excluded.display_name, avatar=excluded.avatar", (user["id"], body.display_name, body.avatar))
+        conn.commit()
     response.headers["Cache-Control"] = "no-store"
     return MeResponse(user=service.me(token))
+
+
+@router.delete("/api/me", status_code=204)
+def delete_account(request: Request, response: Response, credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme)):
+    check_origin(request)
+    token = bearer(request)
+    if not token:
+        raise AuthError(401, "session_expired", "Войдите по почте ещё раз.")
+    service = request.app.state.auth
+    service.delete_account(token)
+    response.delete_cookie(COOKIE_NAME, path="/api/auth", httponly=True, secure=service.settings.auth_cookie_secure, samesite="lax")
+    response.headers["Cache-Control"] = "no-store"

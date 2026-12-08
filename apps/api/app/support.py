@@ -47,10 +47,12 @@ def messages(request: Request, response: Response):
 @router.post('/api/support/messages', response_model=SupportMessage, status_code=201)
 def send(body: SupportMessageRequest, request: Request, response: Response):
     check_origin(request)
-    user_id = owner(request)
     message = SupportMessage(id=str(uuid4()), text=body.text, created_at=datetime.now(timezone.utc).isoformat())
     with request.app.state.auth.db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        user_id = owner(request)
         initialize(conn)
         conn.execute('INSERT INTO support_messages VALUES (?,?,?,?)', (message.id, user_id, message.text, message.created_at))
+        conn.commit()
     response.headers['Cache-Control'] = 'no-store'
     return message
