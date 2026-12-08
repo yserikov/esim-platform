@@ -1,0 +1,9 @@
+[Unit]
+Description=Encrypted off-server backup of TurSim SQLite databases
+
+[Service]
+Type=oneshot
+EnvironmentFile=-%h/.config/tursim-backup/config
+ExecStart=/usr/bin/bash %h/.local/lib/tursim-backup/scripts/backup-tursim.sh
+UMask=0077
+TimeoutStartSec=10min

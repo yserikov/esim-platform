@@ -57,6 +57,59 @@ loopback сохраняется и внутри контейнера. При н�
 После настройки HTTPS проверьте вход по коду из письма и укажите публичный
 адрес API в `EXPO_PUBLIC_API_URL` при сборке клиента.
 
+### Резервные копии SQLite вне VPS
+
+На отдельном Linux-компьютере с SSH-доступом к VPS установите Restic и Python 3.
+Из корня репозитория один раз установите скрипт и пользовательский таймер.
+
+```bash
+set -e
+umask 077
+backup_home="$HOME/.local/lib/tursim-backup"
+config_dir="$HOME/.config/tursim-backup"
+install -d -m 700 "$config_dir" "$HOME/.local/share/tursim-backup" "$HOME/.config/systemd/user"
+install -D -m 700 scripts/backup-tursim.sh "$backup_home/scripts/backup-tursim.sh"
+install -D -m 600 apps/api/scripts/backup_databases.py "$backup_home/apps/api/scripts/backup_databases.py"
+install -m 644 scripts/systemd/tursim-backup.{service,timer} "$HOME/.config/systemd/user/"
+if [ ! -e "$config_dir/restic-password" ]; then
+  python3 -c 'from secrets import token_urlsafe; print(token_urlsafe(48))' > "$config_dir/restic-password"
+fi
+export RESTIC_REPOSITORY="$HOME/.local/share/tursim-backup/repository"
+export RESTIC_PASSWORD_FILE="$config_dir/restic-password"
+if [ ! -f "$RESTIC_REPOSITORY/config" ]; then restic init; fi
+```
+
+После развёртывания API на VPS укажите его SSH-адрес. В примере замените
+`vps.example.com` и `root` на действующие адрес и логин.
+
+```bash
+export TURSIM_BACKUP_HOST=root@vps.example.com
+printf 'TURSIM_BACKUP_HOST=%s\n' "$TURSIM_BACKUP_HOST" > "$config_dir/config"
+bash "$backup_home/scripts/backup-tursim.sh" backup
+bash "$backup_home/scripts/backup-tursim.sh" verify
+systemctl --user daemon-reload
+systemctl --user enable --now tursim-backup.timer
+```
+
+Для нестандартной конфигурации SSH или отдельного ключа добавьте
+`TURSIM_BACKUP_SSH_CONFIG` или `TURSIM_BACKUP_IDENTITY` в
+`~/.config/tursim-backup/config`. Для ручной проверки экспортируйте те же
+переменные. SSH использует уже проверенный ключ хоста из
+`known_hosts` и работает без интерактивного запроса пароля.
+
+Таймер запускается ежедневно на машине с копиями. Если она выключена,
+пропущенный запуск выполняется при следующем запуске пользовательского
+таймера. Ошибки видны в `journalctl --user -u tursim-backup.service`.
+Храните пароль Restic также в отдельном защищённом месте. Без него
+копии восстановить нельзя.
+
+SQLite создаёт согласованный снимок каждого файла через механизм online backup,
+включая данные из WAL. Restic шифрует архив перед записью. Команда `verify`
+восстанавливает оба файла во временный каталог, проверяет целостность и
+обязательные таблицы и удаляет временные файлы. Рабочие базы при этом не
+меняются. Для аварийного восстановления выберите один снимок Restic для
+обеих баз и используйте SQL-файлы из одного архива `/tursim-sqlite.tar`.
+
 ## Маршруты
 
 - `GET /health` — состояние сервера и факт настройки каталога без значения токена.
