@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     auth_database_path: Path = REPOSITORY_ROOT / "apps/api/var/auth.sqlite3"
     auth_otp_ttl_seconds: int = Field(default=300, ge=60, le=600)
     auth_cookie_secure: bool = False
+    support_operator_token: SecretStr = Field(default=SecretStr(""), max_length=256)
 
     @model_validator(mode="after")
     def require_store_links_for_updates(self):

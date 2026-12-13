@@ -1,8 +1,8 @@
 import { SwipeDialog } from '../components/SwipeDialog';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { Image, type ImageSource } from 'expo-image';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable as NativePressable } from 'react-native';
 import { ScrollView } from '../ui/ScrollView';
 import { Pressable, View } from '../ui/Surface';
@@ -11,7 +11,9 @@ import { Text } from '../ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { AuthUser } from '../../../../packages/shared/contracts/auth';
+import { fetchNotificationPreferences } from '../api/auth';
 import { useAuth } from '../auth/AuthProvider';
+import { useOnline } from '../service/connectivity';
 import { useSavingsBalance } from '../hooks/useSavingsBalance';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/stack';
@@ -57,6 +59,17 @@ function AccountRow({ label, icon, detail, accent, divider, testID, onPress }: R
 
 export function ProfileAccountScreen({ user }: { user: AuthUser }) {
   const auth = useAuth();
+  const online = useOnline();
+  const { accessToken } = auth;
+  const [notificationDetail, setNotificationDetail] = useState<string>();
+  useFocusEffect(useCallback(() => {
+    if (!accessToken || !online) return;
+    let active = true;
+    fetchNotificationPreferences(accessToken).then(({ essential, marketing }) => {
+      if (active) setNotificationDetail(essential || marketing ? 'вкл' : 'выкл');
+    }).catch(() => { if (active) setNotificationDetail(undefined); });
+    return () => { active = false; };
+  }, [accessToken, online]));
   const { state: savings } = useSavingsBalance();
   const balance = savings.status === 'ready' ? `${new Intl.NumberFormat('ru-RU').format(savings.amount)} ₽`
     : savings.status === 'unavailable' ? '0 ₽' : null;
@@ -108,16 +121,16 @@ export function ProfileAccountScreen({ user }: { user: AuthUser }) {
 
       <View style={styles.card} testID="profile-settings">
         <View style={styles.cardHeading}><Text style={styles.cardTitle} accessibilityRole="header">Настройки</Text></View>
-        <AccountRow label="Уведомления" icon={assets.notifications} detail="выкл" testID="profile-notifications" divider onPress={() => unavailable('Уведомления', 'Push-уведомления пока не подключены.')} />
+        <AccountRow label="Уведомления" icon={assets.notifications} detail={online ? notificationDetail : undefined} testID="profile-notifications" divider onPress={() => stack.navigate('ProfileNotifications')} />
         <AccountRow label="Язык и валюта" icon={assets.language} detail="RU · ₽" testID="profile-language" onPress={() => unavailable('Язык и валюта', 'Сейчас интерфейс доступен на русском языке. Выбор языка и валюты появится позже.')} />
       </View>
 
       <View style={styles.card} testID="profile-help">
         <View style={styles.cardHeading}><Text style={styles.cardTitle} accessibilityRole="header">Помощь</Text></View>
-        <AccountRow label="Как поставить eSIM" icon={assets.install} testID="profile-install" divider onPress={() => stack.navigate('Help', { installation: true })} />
+        <AccountRow label="Как поставить eSIM" icon={assets.install} testID="profile-install" divider onPress={() => stack.navigate('EsimGuide')} />
         <AccountRow label="Написать в поддержку" icon={assets.support} detail="24/7" testID="profile-support" divider onPress={() => stack.navigate('Help')} />
         <AccountRow label="Документы" icon={assets.documents} testID="profile-documents"
-          onPress={() => unavailable('Документы', 'Документы пока не опубликованы.')} />
+          onPress={() => stack.navigate('ProfileDocuments')} />
       </View>
 
       {auth.restoreError && <Pressable onPress={() => void auth.retryRestore().catch(() => {})} accessibilityRole="button" testID="profile-restore-retry"><Text style={styles.noticeText}>{auth.restoreError} Нажмите, чтобы повторить.</Text></Pressable>}

@@ -2,15 +2,26 @@
   "additionalProperties": false,
   "properties": {
     "text": {
+      "default": "",
       "maxLength": 2000,
-      "minLength": 1,
       "title": "Text",
       "type": "string"
+    },
+    "image_base64": {
+      "anyOf": [
+        {
+          "maxLength": 5592408,
+          "minLength": 4,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Image Base64"
     }
   },
-  "required": [
-    "text"
-  ],
   "title": "SupportMessageRequest",
   "type": "object"
 }

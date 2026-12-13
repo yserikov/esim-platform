@@ -6,8 +6,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.coverage import CoverageRequest, CoverageSubscription, CoverageSubscriptions
 from app.main import app
-from app.support import SupportMessageRequest, SupportResponse
-from app.auth_models import ProfileUpdateRequest
+from app.support import SupportMessageRequest, SupportReadRequest, SupportResponse
+from app.auth_models import NotificationPreferences, NotificationPreferenceUpdate, ProfileUpdateRequest
 from app.auth_models import AuthErrorResponse, SendCodeResponse, SessionResponse, MeResponse
 from app.models import CatalogCategoriesResponse, CatalogTariffsResponse
 from app.checkout import CheckoutSelection, CheckoutSummaryResponse, CheckoutOrderRequest
@@ -22,7 +22,10 @@ for name, schema in [
     ("coverage-subscription.schema.json", CoverageSubscription.model_json_schema()),
     ("coverage-subscriptions.schema.json", CoverageSubscriptions.model_json_schema()),
     ("profile-update.schema.json", ProfileUpdateRequest.model_json_schema()),
+    ("notification-preferences.schema.json", NotificationPreferences.model_json_schema()),
+    ("notification-preference-update.schema.json", NotificationPreferenceUpdate.model_json_schema()),
     ("support-request.schema.json", SupportMessageRequest.model_json_schema()),
+    ("support-read.schema.json", SupportReadRequest.model_json_schema()),
     ("support.schema.json", SupportResponse.model_json_schema()),
     ("auth-error.schema.json", AuthErrorResponse.model_json_schema()),
     ("auth-send-code.schema.json", SendCodeResponse.model_json_schema()),

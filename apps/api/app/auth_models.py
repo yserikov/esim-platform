@@ -77,6 +77,17 @@ class MeResponse(BaseModel):
     user: AuthUser
 
 
+class NotificationPreferences(BaseModel):
+    essential: bool = True
+    marketing: bool = False
+
+
+class NotificationPreferenceUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    category: Literal["essential", "marketing"]
+    enabled: bool
+
+
 class AuthErrorDetail(BaseModel):
     code: str
     message: str

@@ -15,6 +15,10 @@ import { EmailSignInScreen } from '../screens/EmailSignInScreen';
 import { EmailCodeScreen } from '../screens/EmailCodeScreen';
 import { LoyaltyScreen } from '../screens/LoyaltyScreen';
 import { HelpScreen } from '../screens/HelpScreen';
+import { SupportFaqScreen } from '../screens/SupportFaqScreen';
+import { EsimGuideScreen } from '../screens/EsimGuideScreen';
+import { ProfileDocumentsScreen, ProfileDocumentScreen } from '../screens/ProfileDocumentsScreen';
+import { ProfileNotificationsScreen } from '../screens/ProfileNotificationsScreen';
 import { ProfileEditScreen } from '../screens/ProfileEditScreen';
 import { ProfileScreen } from '../screens/ProfileScreen';
 import { CheckoutScreen } from '../screens/CheckoutScreen';
@@ -59,6 +63,11 @@ export function AppNavigator() {
     <Stack.Screen name="TripSearch" component={TripSearchScreen} options={{ gestureEnabled: false }} />
     <Stack.Screen name="Loyalty" component={LoyaltyScreen} />
     <Stack.Screen name="Help" component={HelpScreen} />
+    <Stack.Screen name="SupportFaq" component={SupportFaqScreen} />
+    <Stack.Screen name="EsimGuide" component={EsimGuideScreen} />
+    <Stack.Screen name="ProfileNotifications" component={ProfileNotificationsScreen} />
+    <Stack.Screen name="ProfileDocuments" component={ProfileDocumentsScreen} />
+    <Stack.Screen name="ProfileDocument" component={ProfileDocumentScreen} />
     <Stack.Screen name="ProfileEdit" component={ProfileEditScreen} />
     <Stack.Screen name="EmailSignIn" component={EmailSignInScreen} options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
     <Stack.Screen name="EmailCode" component={EmailCodeScreen} options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />

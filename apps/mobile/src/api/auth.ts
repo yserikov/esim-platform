@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 
-import type { MeResponse, RefreshRequest, SendCodeResponse, SessionResponse } from '../../../../packages/shared/contracts/auth';
+import type { MeResponse, NotificationPreferences, NotificationPreferenceUpdate, RefreshRequest, SendCodeResponse, SessionResponse } from '../../../../packages/shared/contracts/auth';
 import { getApiBaseUrl } from './client';
 import { reportUnauthorized } from '../auth/unauthorized';
 
@@ -53,3 +53,9 @@ export const fetchMe = (accessToken: string) => authRequest<MeResponse>('/api/me
 export const deleteAccountAuth = (accessToken: string) => authRequest<void>('/api/me', undefined, accessToken, undefined, 'DELETE');
 
 export const updateProfile = (accessToken: string, display_name: string, avatar: string | null) => authRequest<MeResponse>('/api/me/profile', { display_name, avatar }, accessToken);
+
+const notificationPreferencesPath = '/api/me/notification-preferences';
+export const fetchNotificationPreferences = (accessToken: string) =>
+  authRequest<NotificationPreferences>(notificationPreferencesPath, undefined, accessToken);
+export const updateNotificationPreference = (accessToken: string, update: NotificationPreferenceUpdate) =>
+  authRequest<NotificationPreferences>(notificationPreferencesPath, update, accessToken);

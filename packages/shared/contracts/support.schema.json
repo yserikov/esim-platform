@@ -1,5 +1,28 @@
 {
   "$defs": {
+    "SupportImage": {
+      "properties": {
+        "mime_type": {
+          "title": "Mime Type",
+          "type": "string"
+        },
+        "width": {
+          "title": "Width",
+          "type": "integer"
+        },
+        "height": {
+          "title": "Height",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "mime_type",
+        "width",
+        "height"
+      ],
+      "title": "SupportImage",
+      "type": "object"
+    },
     "SupportMessage": {
       "properties": {
         "id": {
@@ -14,16 +37,49 @@
           "title": "Created At",
           "type": "string"
         },
+        "sender": {
+          "enum": [
+            "customer",
+            "operator"
+          ],
+          "title": "Sender",
+          "type": "string"
+        },
         "status": {
+          "const": "saved",
           "default": "saved",
           "title": "Status",
           "type": "string"
+        },
+        "read_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Read At"
+        },
+        "image": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SupportImage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
         "id",
         "text",
-        "created_at"
+        "created_at",
+        "sender"
       ],
       "title": "SupportMessage",
       "type": "object"

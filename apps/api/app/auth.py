@@ -17,7 +17,10 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.auth_models import ProfileUpdateRequest, AuthErrorResponse, AuthUser, MeResponse, RefreshRequest, SendCodeRequest, SendCodeResponse, SessionResponse, VerifyCodeRequest
+from app.auth_models import (
+    AuthErrorResponse, AuthUser, MeResponse, NotificationPreferences, NotificationPreferenceUpdate,
+    ProfileUpdateRequest, RefreshRequest, SendCodeRequest, SendCodeResponse, SessionResponse, VerifyCodeRequest,
+)
 from app.config import Settings
 
 ACCESS_TTL = 15 * 60
@@ -61,6 +64,22 @@ CREATE TABLE IF NOT EXISTS auth_users (
 CREATE TABLE IF NOT EXISTS auth_profiles (
     user_id TEXT PRIMARY KEY REFERENCES auth_users(id), display_name TEXT NOT NULL, avatar TEXT
 );
+CREATE TABLE IF NOT EXISTS notification_preferences (
+    user_id TEXT NOT NULL REFERENCES auth_users(id) ON DELETE CASCADE,
+    category TEXT NOT NULL CHECK (category IN ('essential', 'marketing')),
+    enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+    PRIMARY KEY (user_id, category)
+);
+CREATE TABLE IF NOT EXISTS support_messages (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL,
+    sender TEXT NOT NULL DEFAULT 'customer' CHECK (sender IN ('customer', 'operator')),
+    read_at TEXT
+);
+CREATE TABLE IF NOT EXISTS support_message_images (
+    message_id TEXT PRIMARY KEY REFERENCES support_messages(id) ON DELETE CASCADE,
+    mime_type TEXT NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, content BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS support_messages_history ON support_messages(user_id, created_at);
 CREATE TABLE IF NOT EXISTS auth_challenges (
     id TEXT PRIMARY KEY, email TEXT NOT NULL, code_hash TEXT NOT NULL,
     status TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
@@ -101,6 +120,13 @@ class AuthService:
                 with sqlite3.connect(path, timeout=10) as conn:
                     conn.execute("PRAGMA journal_mode=WAL")
                     conn.executescript(SCHEMA)
+                    conn.execute("BEGIN IMMEDIATE")
+                    columns = {row[1] for row in conn.execute("PRAGMA table_info(support_messages)")}
+                    if "sender" not in columns:
+                        conn.execute("""ALTER TABLE support_messages ADD COLUMN
+                            sender TEXT NOT NULL DEFAULT 'customer' CHECK (sender IN ('customer', 'operator'))""")
+                    if "read_at" not in columns:
+                        conn.execute("ALTER TABLE support_messages ADD COLUMN read_at TEXT")
                 self._initialized = True
         conn = sqlite3.connect(path, timeout=10, isolation_level=None)
         conn.row_factory = sqlite3.Row
@@ -280,14 +306,9 @@ class AuthService:
             conn.execute("BEGIN IMMEDIATE")
             user = self.account_row(conn, access)
             user_id = user["id"]
-            # Coverage and support tables are created on first use.
-            tables = {row["name"] for row in conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('coverage_subscriptions', 'support_messages')"
-            )}
-            if "coverage_subscriptions" in tables:
+            if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='coverage_subscriptions'").fetchone():
                 conn.execute("DELETE FROM coverage_subscriptions WHERE user_id=?", (user_id,))
-            if "support_messages" in tables:
-                conn.execute("DELETE FROM support_messages WHERE user_id=?", (user_id,))
+            conn.execute("DELETE FROM support_messages WHERE user_id=?", (user_id,))
             conn.execute("DELETE FROM auth_profiles WHERE user_id=?", (user_id,))
             conn.execute("DELETE FROM auth_sessions WHERE user_id=?", (user_id,))
             conn.execute("DELETE FROM auth_challenges WHERE email=?", (user["email"],))
@@ -395,6 +416,45 @@ def update_profile(body: ProfileUpdateRequest, request: Request, response: Respo
         conn.commit()
     response.headers["Cache-Control"] = "no-store"
     return MeResponse(user=service.me(token))
+
+
+def read_notification_preferences(conn, user_id: str) -> NotificationPreferences:
+    rows = conn.execute("SELECT category, enabled FROM notification_preferences WHERE user_id=?", (user_id,))
+    return NotificationPreferences(**{row["category"]: bool(row["enabled"]) for row in rows})
+
+
+@router.get("/api/me/notification-preferences", response_model=NotificationPreferences)
+def get_notification_preferences(request: Request, response: Response, credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme)):
+    token = bearer(request)
+    if not token:
+        raise AuthError(401, "session_expired", "Войдите по почте ещё раз.")
+    service = request.app.state.auth
+    with service.db() as conn:
+        user = service.account_row(conn, token)
+        preferences = read_notification_preferences(conn, user["id"])
+    response.headers["Cache-Control"] = "no-store"
+    return preferences
+
+
+@router.post("/api/me/notification-preferences", response_model=NotificationPreferences)
+def update_notification_preferences(body: NotificationPreferenceUpdate, request: Request, response: Response, credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme)):
+    check_origin(request)
+    token = bearer(request)
+    if not token:
+        raise AuthError(401, "session_expired", "Войдите по почте ещё раз.")
+    service = request.app.state.auth
+    with service.db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        user = service.account_row(conn, token)
+        conn.execute(
+            """INSERT INTO notification_preferences(user_id, category, enabled) VALUES (?, ?, ?)
+            ON CONFLICT(user_id, category) DO UPDATE SET enabled=excluded.enabled""",
+            (user["id"], body.category, body.enabled),
+        )
+        preferences = read_notification_preferences(conn, user["id"])
+        conn.commit()
+    response.headers["Cache-Control"] = "no-store"
+    return preferences
 
 
 @router.delete("/api/me", status_code=204)

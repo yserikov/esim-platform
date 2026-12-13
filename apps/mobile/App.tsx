@@ -42,7 +42,7 @@ function Navigation() {
   const ref = useNavigationContainerRef<RootStackParamList>();
   const [ready, setReady] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
-  const syncRoute = () => setSupportOpen(ref.getRootState()?.routes.some(route => route.name === 'Help') ?? false);
+  const syncRoute = () => setSupportOpen(ref.getRootState()?.routes.some(route => route.name === 'Help' || route.name === 'SupportFaq') ?? false);
 
   useEffect(() => {
     if (ready && auth.expired) {

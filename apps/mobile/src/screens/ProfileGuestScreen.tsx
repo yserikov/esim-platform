@@ -1,10 +1,8 @@
-import { SwipeDialog } from '../components/SwipeDialog';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useAuth } from '../auth/AuthProvider';
 import type { RootStackParamList } from '../navigation/stack';
 import { Image, type ImageSource } from 'expo-image';
-import { useState } from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
 import { ScrollView } from '../ui/ScrollView';
 import { Pressable, View } from '../ui/Surface';
@@ -24,7 +22,6 @@ const assets = {
   chevron: require('../../assets/profile/chevron.svg'),
 };
 
-type Notice = { title: string; message: string };
 type MenuRowProps = {
   label: string;
   icon: ImageSource;
@@ -48,7 +45,6 @@ export function ProfileGuestScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const [notice, setNotice] = useState<Notice | null>(null);
   const topInset = Platform.OS === 'web' ? 48 : insets.top;
   const bottomInset = getTabBarBottom(insets.bottom, Platform.OS === 'web');
   const horizontalInset = Math.max(12, insets.left, insets.right);
@@ -77,21 +73,16 @@ export function ProfileGuestScreen() {
       {auth.restoreError && <Pressable onPress={() => void auth.retryRestore().catch(() => {})} accessibilityRole="button" testID="profile-restore-retry"><Text style={styles.noticeText}>{auth.restoreError} Нажмите, чтобы повторить.</Text></Pressable>}
       <View style={styles.card} testID="profile-help">
         <Text style={styles.cardTitle} accessibilityRole="header">Помощь</Text>
-        <MenuRow label="Как установить eSIM" icon={assets.install} testID="profile-install" divider onPress={() => navigation.navigate('Help', { installation: true })} />
+        <MenuRow label="Как установить eSIM" icon={assets.install} testID="profile-install" divider onPress={() => navigation.navigate('EsimGuide')} />
         <MenuRow label="Поддержка" icon={assets.support} detail="24/7" testID="profile-support" onPress={() => navigation.navigate('Help')} />
       </View>
       <View style={styles.card} testID="profile-about">
         <Text style={styles.cardTitle} accessibilityRole="header">О сервисе</Text>
-        <MenuRow label="Конфиденциальность" icon={assets.privacy} testID="profile-privacy" divider onPress={() => setNotice({ title: 'Конфиденциальность', message: 'Политика конфиденциальности скоро появится.' })} />
-        <MenuRow label="Условия использования" icon={assets.terms} testID="profile-terms" onPress={() => setNotice({ title: 'Условия использования', message: 'Условия использования скоро появятся.' })} />
+        <MenuRow label="Конфиденциальность" icon={assets.privacy} testID="profile-privacy" divider onPress={() => navigation.navigate('ProfileDocument', { id: 'privacy' })} />
+        <MenuRow label="Условия использования" icon={assets.terms} testID="profile-terms" onPress={() => navigation.navigate('ProfileDocument', { id: 'terms' })} />
       </View>
       <Text style={styles.version} testID="profile-version">Версия {version}</Text>
     </ScrollView>
-    {notice !== null && <SwipeDialog style={styles.modalCard} onClose={() => setNotice(null)}
-      title={<Text style={[styles.cardTitle, styles.noticeTitle]} accessibilityRole="header">{notice.title}</Text>}>
-      <Text style={styles.noticeText}>{notice.message}</Text>
-      <Pressable accessibilityRole="button" testID="profile-notice-close" onPress={() => setNotice(null)} style={({ pressed }) => [styles.close, pressed && styles.pressed]}><Text style={styles.closeText}>Понятно</Text></Pressable>
-    </SwipeDialog>}
   </View>;
 }
 
@@ -113,7 +104,6 @@ const styles = StyleSheet.create({
   signInText: { height: 22, fontFamily, fontSize: 16, lineHeight: 22, letterSpacing: -0.064, fontWeight: '600', color: colors.ink, includeFontPadding: false },
   card: { height: 174, padding: 16, borderRadius: 24, borderCurve: 'continuous', backgroundColor: colors.surface, gap: 2 },
   cardTitle: { height: 25, fontFamily: displayFont, fontSize: 20, lineHeight: 25, letterSpacing: -0.4, fontWeight: '900', color: colors.text, includeFontPadding: false },
-  noticeTitle: { height: 'auto' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, height: 56 },
   divider: { height: 57, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.08)' },
   iconSlot: { width: 40, height: 40, borderRadius: 12, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
@@ -122,8 +112,5 @@ const styles = StyleSheet.create({
   detail: { width: 32, height: 20, fontFamily, fontSize: 14, lineHeight: 20, letterSpacing: -0.056, fontWeight: '600', color: 'rgba(255,255,255,0.6)', includeFontPadding: false },
   version: { height: 18, textAlign: 'center', fontFamily, fontSize: 12, lineHeight: 18, letterSpacing: -0.048, color: 'rgba(255,255,255,0.3)', includeFontPadding: false },
   pressed: { opacity: 0.8 },
-  modalCard: { width: '100%', maxWidth: 400, padding: 24, borderRadius: 24, borderCurve: 'continuous', gap: 20, backgroundColor: colors.surface },
   noticeText: { fontFamily, fontSize: 16, lineHeight: 22, color: colors.text },
-  close: { minHeight: 48, padding: 12, borderRadius: 16, borderCurve: 'continuous', backgroundColor: colors.tariffAccent, alignItems: 'center', justifyContent: 'center' },
-  closeText: { fontFamily, fontSize: 16, lineHeight: 22, fontWeight: '600', color: colors.text },
 });

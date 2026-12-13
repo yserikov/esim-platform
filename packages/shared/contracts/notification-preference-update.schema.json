@@ -1,0 +1,23 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "category": {
+      "enum": [
+        "essential",
+        "marketing"
+      ],
+      "title": "Category",
+      "type": "string"
+    },
+    "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "category",
+    "enabled"
+  ],
+  "title": "NotificationPreferenceUpdate",
+  "type": "object"
+}

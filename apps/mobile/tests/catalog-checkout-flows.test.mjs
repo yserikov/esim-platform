@@ -76,7 +76,7 @@ function app({ summary = async () => ({ data: base }), create = async () => ({ d
     } } }) },
     '/hooks/useOrderStatus': { useOrderStatus: id => orderStatusById[id] ?? { order: null, loading: true, error: null } },
     '/auth/AuthProvider': { useAuth: () => ({ user: signedIn ? { id: 'user', email: 'test@example.com' } : null, accessToken: signedIn ? 'local-test' : null, loading: false }) },
-    '/api/auth': { AuthApiError: class extends Error {} },
+    '/api/auth': { AuthApiError: class extends Error {}, fetchNotificationPreferences: async () => ({ essential: true, marketing: false }) },
     '/api/checkout': { CheckoutApiError: class extends Error {}, getCheckoutSummary: async (body, signal) => { calls.push(body); return summary(body, signal); }, createCheckoutOrder: async body => { calls.push(body); return create(body); } },
     ...modules,
   };

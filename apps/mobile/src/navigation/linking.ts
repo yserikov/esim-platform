@@ -31,6 +31,11 @@ export const linking: LinkingOptions<RootStackParamList> = {
     screens: {
       Main: { screens: { Search: '', Countries: 'countries', MyEsims: 'my-esims', Savings: 'savings', Profile: 'profile' } },
       Help: 'help',
+      SupportFaq: 'help/faq',
+      EsimGuide: 'profile/esim-guide',
+      ProfileNotifications: 'profile/notifications',
+      ProfileDocuments: 'profile/documents',
+      ProfileDocument: 'profile/documents/:id',
       OrderLink: 'orders/:orderId',
       TariffLink: 'tariffs/:esimId',
       RegionLink: 'regions/:categoryTitle',

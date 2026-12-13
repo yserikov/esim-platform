@@ -38,3 +38,13 @@ export interface AuthErrorResponse {
 }
 
 export interface ProfileUpdateRequest { display_name: string; avatar: string | null }
+
+export interface NotificationPreferences {
+  essential: boolean;
+  marketing: boolean;
+}
+
+export interface NotificationPreferenceUpdate {
+  category: keyof NotificationPreferences;
+  enabled: boolean;
+}

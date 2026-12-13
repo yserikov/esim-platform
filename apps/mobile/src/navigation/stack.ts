@@ -5,6 +5,7 @@ import type { NavigatorScreenParams } from '@react-navigation/native';
 import type { CatalogCategory, CatalogEsim, CatalogTariff } from '../../../../packages/shared/contracts/catalog';
 import type { TripPreferences } from '../home/recommendation';
 import type { RootTabParamList } from './tabs';
+import type { ProfileDocumentId } from '../screens/ProfileDocumentsScreen';
 
 export type TariffScreenSelection = TripPreferences & { initialTariffId?: string; recommendedTariffId?: string };
 
@@ -18,6 +19,11 @@ export type RootStackParamList = {
   Main: NavigatorScreenParams<RootTabParamList> | undefined;
   TripSearch: undefined;
   Help: { installation?: boolean } | undefined;
+  SupportFaq: { installation?: boolean } | undefined;
+  EsimGuide: undefined;
+  ProfileNotifications: undefined;
+  ProfileDocuments: undefined;
+  ProfileDocument: { id: ProfileDocumentId };
   Loyalty: { mode: 'invite' | 'exchange' };
   ProfileEdit: undefined;
   EmailSignIn: undefined;

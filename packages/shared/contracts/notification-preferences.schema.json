@@ -1,0 +1,16 @@
+{
+  "properties": {
+    "essential": {
+      "default": true,
+      "title": "Essential",
+      "type": "boolean"
+    },
+    "marketing": {
+      "default": false,
+      "title": "Marketing",
+      "type": "boolean"
+    }
+  },
+  "title": "NotificationPreferences",
+  "type": "object"
+}
