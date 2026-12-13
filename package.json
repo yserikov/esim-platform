@@ -11,6 +11,8 @@
     "test:catalog": "npm --prefix apps/mobile run test:catalog",
     "api": "apps/api/.venv/bin/python -m app.cli",
     "test:api": "apps/api/.venv/bin/python -m pytest apps/api/tests",
-    "contracts": "apps/api/.venv/bin/python apps/api/scripts/export_contracts.py"
+    "contracts": "apps/api/.venv/bin/python apps/api/scripts/export_contracts.py",
+    "admin": "npm --prefix apps/admin run dev",
+    "build:admin": "npm --prefix apps/admin run build"
   }
 }
