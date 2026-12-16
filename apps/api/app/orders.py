@@ -270,7 +270,7 @@ class OrdersService:
             if not finished:
                 self.store.finish(attempt, "uncertain", int(self.clock()))
 
-    async def list(self, user_id, cursor=None, limit=50):
+    async def list(self, user_id, cursor=None, limit=50, *, record_ownership=True):
         params = {"limit": limit}
         if cursor:
             params["cursor"] = cursor
@@ -279,7 +279,8 @@ class OrdersService:
             self.failure(response)
         try:
             result = OrdersEnvelope.model_validate(response.json())
-            self.store.own_many([str(item.id) for item in result.data], str(user_id), int(self.clock()))
+            if record_ownership:
+                self.store.own_many([str(item.id) for item in result.data], str(user_id), int(self.clock()))
             return result
         except (ValueError, TypeError, ValidationError):
             raise AuthError(502, "invalid_orders_response", "Не удалось загрузить покупки. Попробуйте ещё раз.") from None

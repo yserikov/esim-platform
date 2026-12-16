@@ -34,13 +34,14 @@ class AuthError(Exception):
         self.status, self.code, self.message, self.retry_after = status, code, message, retry_after
 
 
-def send_smtp_code(settings: Settings, recipient: str, code: str) -> None:
+def send_smtp_code(settings: Settings, recipient: str, code: str, *, purpose: str = "user") -> None:
     message = EmailMessage()
     message["From"] = settings.mail_from
     message["To"] = recipient
-    message["Subject"] = "Код для входа в ТурСим"
+    destination = "админку «Гигнали!»" if purpose == "admin" else "ТурСим"
+    message["Subject"] = f"Код для входа в {destination}"
     minutes = settings.auth_otp_ttl_seconds // 60
-    message.set_content(f"Ваш код для входа в ТурСим: {code}\n\nКод действует {minutes} мин. Никому его не сообщайте.\nЕсли вы не запрашивали код, просто проигнорируйте письмо.")
+    message.set_content(f"Ваш код для входа в {destination}: {code}\n\nКод действует {minutes} мин. Никому его не сообщайте.\nЕсли вы не запрашивали код, просто проигнорируйте письмо.")
     context = ssl.create_default_context()
     if settings.smtp_use_ssl:
         connection = smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=15, context=context)
@@ -83,7 +84,8 @@ CREATE INDEX IF NOT EXISTS support_messages_history ON support_messages(user_id,
 CREATE TABLE IF NOT EXISTS auth_challenges (
     id TEXT PRIMARY KEY, email TEXT NOT NULL, code_hash TEXT NOT NULL,
     status TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
-    created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL
+    created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+    purpose TEXT NOT NULL DEFAULT 'user'
 );
 CREATE INDEX IF NOT EXISTS auth_challenge_email ON auth_challenges(email, created_at);
 CREATE TABLE IF NOT EXISTS auth_events (
@@ -99,6 +101,9 @@ CREATE TABLE IF NOT EXISTS auth_pending_refresh (
     session_id TEXT PRIMARY KEY REFERENCES auth_sessions(id) ON DELETE CASCADE,
     refresh_hash TEXT NOT NULL UNIQUE
 );
+CREATE TABLE IF NOT EXISTS admin_sessions (
+    token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, expires_at INTEGER NOT NULL
+);
 PRAGMA user_version = 1;
 """
 
@@ -106,7 +111,7 @@ PRAGMA user_version = 1;
 class AuthService:
     def __init__(self, settings: Settings, mailer=None, clock=None):
         self.settings = settings
-        self.mailer = mailer or (lambda email, code: send_smtp_code(settings, email, code))
+        self.mailer = mailer
         self.clock = clock or time.time
         self._initialized = False
         self._lock = threading.Lock()
@@ -127,6 +132,9 @@ class AuthService:
                             sender TEXT NOT NULL DEFAULT 'customer' CHECK (sender IN ('customer', 'operator'))""")
                     if "read_at" not in columns:
                         conn.execute("ALTER TABLE support_messages ADD COLUMN read_at TEXT")
+                    columns = {row[1] for row in conn.execute("PRAGMA table_info(auth_challenges)")}
+                    if "purpose" not in columns:
+                        conn.execute("ALTER TABLE auth_challenges ADD COLUMN purpose TEXT NOT NULL DEFAULT 'user'")
                 self._initialized = True
         conn = sqlite3.connect(path, timeout=10, isolation_level=None)
         conn.row_factory = sqlite3.Row
@@ -153,7 +161,7 @@ class AuthService:
         if not (self.settings.smtp_host.strip() and self.settings.smtp_username.strip() and self.settings.smtp_password.get_secret_value().strip() and sender.strip()) or "\r" in sender or "\n" in sender or "@" not in parseaddr(sender)[1]:
             raise AuthError(503, "mail_not_configured", "Отправка кода временно недоступна.")
 
-    def send_code(self, email: str, ip: str) -> SendCodeResponse:
+    def send_code(self, email: str, ip: str, *, purpose: str = "user") -> SendCodeResponse:
         self.require_smtp()
         now = int(self.clock())
         email_key, ip_key = self.digest("email:" + email.casefold()), self.digest("ip:" + ip)
@@ -173,10 +181,16 @@ class AuthService:
             conn.execute("DELETE FROM auth_challenges WHERE expires_at<?", (now - 86400,))
             conn.execute("DELETE FROM auth_sessions WHERE expires_at<=?", (now,))
             conn.execute("INSERT INTO auth_events VALUES ('send',?,?,?)", (email_key, ip_key, now))
-            conn.execute("INSERT INTO auth_challenges (id,email,code_hash,status,created_at,expires_at) VALUES (?,?,?,'pending',?,?)", (challenge_id, email, code_hash, now, now + self.settings.auth_otp_ttl_seconds))
+            conn.execute(
+                "INSERT INTO auth_challenges (id,email,code_hash,status,created_at,expires_at,purpose) VALUES (?,?,?,'pending',?,?,?)",
+                (challenge_id, email, code_hash, now, now + self.settings.auth_otp_ttl_seconds, purpose),
+            )
             conn.commit()
         try:
-            self.mailer(email, code)
+            if self.mailer is None:
+                send_smtp_code(self.settings, email, code, purpose=purpose)
+            else:
+                self.mailer(email, code)
         except (smtplib.SMTPException, OSError) as error:
             if isinstance(error, smtplib.SMTPResponseException):
                 smtp_codes = [error.smtp_code]
@@ -195,7 +209,10 @@ class AuthService:
         with self.db() as conn:
             conn.execute("BEGIN IMMEDIATE")
             if conn.execute("SELECT 1 FROM auth_challenges WHERE id=?", (challenge_id,)).fetchone():
-                conn.execute("UPDATE auth_challenges SET status='superseded',code_hash='' WHERE email=? AND status='sent'", (email,))
+                conn.execute(
+                    "UPDATE auth_challenges SET status='superseded',code_hash='' WHERE email=? AND purpose=? AND status='sent'",
+                    (email, purpose),
+                )
                 conn.execute("UPDATE auth_challenges SET status='sent',expires_at=? WHERE id=?", (int(self.clock()) + self.settings.auth_otp_ttl_seconds, challenge_id))
             conn.commit()
         return SendCodeResponse(challenge_id=challenge_id, email=email, expires_in=self.settings.auth_otp_ttl_seconds, resend_after_seconds=60)
@@ -210,12 +227,13 @@ class AuthService:
         conn.execute("INSERT INTO auth_sessions VALUES (?,?,?,?,?,?)", (str(uuid4()), str(user.id), self.token_hash(access), self.token_hash(refresh), now + ACCESS_TTL, now + SESSION_TTL))
         return SessionResponse(user=user, access_token=access, expires_in=ACCESS_TTL, refresh_token=refresh), SESSION_TTL
 
-    def verify_code(self, challenge_id: str, code: str, ip: str):
+    @contextmanager
+    def verified_email(self, challenge_id: str, code: str, ip: str, *, purpose: str = "user"):
         self.require_secret()
         now, ip_key = int(self.clock()), self.digest("ip:" + ip)
         with self.db() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            row = conn.execute("SELECT * FROM auth_challenges WHERE id=?", (challenge_id,)).fetchone()
+            row = conn.execute("SELECT * FROM auth_challenges WHERE id=? AND purpose=?", (challenge_id, purpose)).fetchone()
             email_key = self.digest("email:" + row["email"].casefold()) if row else ""
             ip_count = conn.execute("SELECT COUNT(*) FROM auth_events WHERE kind='verify' AND ip_key=? AND created_at>?", (ip_key, now - 300)).fetchone()[0]
             email_count = conn.execute("SELECT COUNT(*) FROM auth_events WHERE kind='verify' AND email_key=? AND created_at>?", (email_key, now - 3600)).fetchone()[0] if row else 0
@@ -231,13 +249,16 @@ class AuthService:
                 conn.commit()
                 raise AuthError(400, "code_incorrect", "Неверный код. Проверьте письмо и попробуйте ещё раз.")
             conn.execute("UPDATE auth_challenges SET status='used',code_hash='' WHERE id=?", (challenge_id,))
-            existing = conn.execute("SELECT * FROM auth_users WHERE email=?", (row["email"],)).fetchone()
-            if existing is None:
-                conn.execute("INSERT INTO auth_users VALUES (?,?,?)", (str(uuid4()), row["email"], now))
-                existing = conn.execute("SELECT * FROM auth_users WHERE email=?", (row["email"],)).fetchone()
-            result = self.new_session(conn, self.user(existing), now)
+            yield conn, row["email"], now
             conn.commit()
-            return result
+
+    def verify_code(self, challenge_id: str, code: str, ip: str):
+        with self.verified_email(challenge_id, code, ip) as (conn, email, now):
+            existing = conn.execute("SELECT * FROM auth_users WHERE email=?", (email,)).fetchone()
+            if existing is None:
+                conn.execute("INSERT INTO auth_users VALUES (?,?,?)", (str(uuid4()), email, now))
+                existing = conn.execute("SELECT * FROM auth_users WHERE email=?", (email,)).fetchone()
+            return self.new_session(conn, self.user(existing), now)
 
     def refresh(self, token: str, *, defer_rotation: bool = False):
         if defer_rotation:
@@ -311,7 +332,7 @@ class AuthService:
             conn.execute("DELETE FROM support_messages WHERE user_id=?", (user_id,))
             conn.execute("DELETE FROM auth_profiles WHERE user_id=?", (user_id,))
             conn.execute("DELETE FROM auth_sessions WHERE user_id=?", (user_id,))
-            conn.execute("DELETE FROM auth_challenges WHERE email=?", (user["email"],))
+            conn.execute("DELETE FROM auth_challenges WHERE email=? AND purpose='user'", (user["email"],))
             conn.execute("DELETE FROM auth_users WHERE id=?", (user_id,))
             conn.commit()
 

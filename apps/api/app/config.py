@@ -1,7 +1,9 @@
 from pathlib import Path
 
-from pydantic import AnyHttpUrl, AwareDatetime, Field, SecretStr, model_validator
+from pydantic import AnyHttpUrl, AwareDatetime, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.auth_models import normalize_email
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 
@@ -51,7 +53,15 @@ class Settings(BaseSettings):
     auth_database_path: Path = REPOSITORY_ROOT / "apps/api/var/auth.sqlite3"
     auth_otp_ttl_seconds: int = Field(default=300, ge=60, le=600)
     auth_cookie_secure: bool = False
+    admin_emails: set[str] = Field(default_factory=set)
+    admin_origins: list[str] = ["http://127.0.0.1:4175", "http://localhost:4175"]
+    admin_customer_data_enabled: bool = False
     support_operator_token: SecretStr = Field(default=SecretStr(""), max_length=256)
+
+    @field_validator("admin_emails")
+    @classmethod
+    def normalize_admin_emails(cls, values: set[str]) -> set[str]:
+        return {normalize_email(value) for value in values}
 
     @model_validator(mode="after")
     def require_store_links_for_updates(self):

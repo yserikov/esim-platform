@@ -56,8 +56,10 @@ small { font: 12px/17px var(--text-font); }
 .account-menu { margin-top: auto; }
 .account { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 12px; background: var(--surface); cursor: pointer; list-style: none; }
 .account::-webkit-details-marker { display:none; }
-.account-copy { display: grid; line-height: 18px; }
+.account-copy { display: grid; min-width: 0; line-height: 18px; }
 .account-copy small { line-height: 16px; }
+.account-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-logout { justify-content: flex-start; font-weight: 400; }
 .avatar { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--surface-2); font: 600 13px/18px var(--text-font); }
 .account-links { display: grid; gap: 2px; padding: 4px 0; }
 .account-links small { padding: 4px 12px; }
@@ -88,6 +90,12 @@ small { font: 12px/17px var(--text-font); }
 .segmented.equal button { flex: 1; }
 .segmented button[aria-pressed="true"] { color: var(--primary); background: var(--surface); font-weight: 600; }
 .card { border-radius: var(--r16); background: var(--surface); padding: var(--s24); min-width: 0; }
+.login { display: grid; place-items: center; min-height: 100dvh; padding: 20px; }
+.login-panel { display: grid; gap: 20px; width: min(100%, 420px); }
+.login-panel .brand { min-height: 0; padding: 0; }
+.login-form { display: grid; gap: 16px; overflow-wrap: anywhere; }
+.login-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; }
+.login-error { color: var(--danger); }
 .metrics { display: grid; grid-template-columns: repeat(var(--columns, 4), minmax(0, 1fr)); gap: 16px; }
 .metric { background: var(--surface); padding: 20px; border-radius: 16px; display: flex; flex-direction: column; gap: 8px; text-align: left; }
 .metric p { font: 500 13px/18px var(--text-font); color: var(--muted); }

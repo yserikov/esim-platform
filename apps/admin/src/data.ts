@@ -65,7 +65,7 @@ export const dateLabel = () => new Intl.DateTimeFormat('ru-RU', {
 
 export const rubles = (value: number) => new Intl.NumberFormat('ru-RU').format(value) + ' ₽';
 
-export function useDemoData() {
+export function useDemoData(actor: string) {
   const [data, setData] = useState<AdminData>(() => {
     try {
       const saved = localStorage.getItem('tursim-admin-demo-v1');
@@ -80,7 +80,7 @@ export function useDemoData() {
     const timestamp = dateLabel();
     setData(previous => {
       const next = update(previous);
-      return { ...next, audit: [[timestamp, 'Миша', action, subject], ...previous.audit] };
+      return { ...next, audit: [[timestamp, actor, action, subject], ...previous.audit] };
     });
   };
   return [data, commit] as const;
