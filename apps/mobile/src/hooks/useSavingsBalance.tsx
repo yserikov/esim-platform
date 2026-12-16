@@ -36,7 +36,7 @@ export function SavingsBalanceProvider({ children }: PropsWithChildren) {
     if (!hasBalance) publish({ status: 'loading' });
     void requestApi<SavingsBalance>('/api/me/savings', controller.signal, accessToken)
       .then(data => {
-        const amount = data.available_kopecks === undefined ? data.amount_rub : data.available_kopecks / 100;
+        const amount = data.available_bonuses ?? (data.available_kopecks === undefined ? data.amount_rub : data.available_kopecks / 100);
         publish(Number.isFinite(amount) ? { status: 'ready', amount, data } : { status: 'error' });
       })
       .catch(error => publish({ status: error instanceof ApiRequestError && error.code === 'savings_unavailable' ? 'unavailable' : 'error' }))
@@ -60,10 +60,10 @@ export function SavingsBalanceProvider({ children }: PropsWithChildren) {
   return <SavingsContext.Provider value={{ state, refresh }}>{children}</SavingsContext.Provider>;
 }
 
-export function useSavingsBalance() {
+export function useSavingsBalance(freshOnFocus = false) {
   const balance = useContext(SavingsContext);
   if (!balance) throw new Error('SavingsBalanceProvider is missing');
   const { state, refresh } = balance;
-  useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
+  useFocusEffect(useCallback(() => { refresh(freshOnFocus); }, [refresh, freshOnFocus]));
   return { state, reload: () => refresh(true) };
 }

@@ -6,6 +6,7 @@ import { Platform, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '../auth/AuthProvider';
+import { formatBonuses } from '../catalog/bonusPricing';
 import { FriendCodeSheet } from '../components/FriendCodeSheet';
 import { LoadFailure, ServiceButton } from '../components/ServiceState';
 import { SkeletonBlock } from '../components/Skeleton';
@@ -21,9 +22,9 @@ import { fonts, StyleSheet } from '../ui/design';
 import type { SavingsBalance } from '../../../../packages/shared/contracts/savings';
 
 const rules = [
-  ['5% с каждой eSIM', 'Возвращаем рублями, когда eSIM заработает в поездке'],
-  ['+200 ₽ за друга', 'Когда друг по вашему коду потратит у нас 500 ₽ на eSIM. Ему — скидка 10% на первую eSIM'],
-  ['Обмен на eSIM целиком', 'Хватает копилки на тариф — eSIM выходит бесплатно'],
+  ['10% с каждой покупки eSIM', 'Начисляем бонусы после подтверждения оплаты'],
+  ['+200 бонусов за друга', 'Когда друг по вашему коду потратит у нас 500 ₽ на eSIM. Ему — скидка 10% на первую eSIM'],
+  ['Обмен на eSIM целиком', 'Если бонусов хватает на тариф, eSIM можно получить без доплаты'],
 ] as const;
 const labelWeight = Platform.OS === 'web' ? '500' : '600';
 const number = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
@@ -56,7 +57,7 @@ function ReferralCard({ referral, onOpenCode }: { referral: SavingsBalance['refe
       <View style={[styles.progressFill, { width: `${spent / referralGoal * 100}%` }]} />
     </View>
     <Text style={styles.historyDate}>{spent === referralGoal ? 'Вы потратили 500 ₽ на eSIM'
-      : `Когда наберёте 500 ₽ на eSIM, друг получит 200 ₽. Осталось ${number.format(referralGoal - spent)} ₽`}</Text>
+      : `Когда наберёте 500 ₽ на eSIM, друг получит 200 бонусов. Осталось ${number.format(referralGoal - spent)} ₽`}</Text>
   </View>;
 }
 
@@ -66,14 +67,14 @@ function SavingsHistory({ history }: { history: SavingsBalance['history'] }) {
     {history?.length ? history.map(entry => {
       const timestamp = Date.parse(entry.occurred_at);
       const when = Number.isFinite(timestamp) ? date.format(timestamp).replace(/\.$/, '') : '';
-      const amount = entry.amount_kopecks === undefined ? entry.amount_rub : entry.amount_kopecks / 100;
+      const amount = entry.amount_bonuses ?? (entry.amount_kopecks === undefined ? entry.amount_rub : entry.amount_kopecks / 100);
       return <View key={entry.id} style={styles.historyRow}>
         <View style={styles.referralCopy}>
           <Text style={styles.historyTitle}>{entry.title}</Text>
           <Text style={styles.historyDate}>{[when, entry.pending ? 'в обработке' : ''].filter(Boolean).join(', ')}</Text>
         </View>
         <Text style={[styles.historyAmount, entry.pending && styles.historyDate]}>
-          {amount > 0 ? '+' : ''}{number.format(amount)} ₽
+          {amount > 0 ? '+' + formatBonuses(amount) : formatBonuses(amount)}
         </Text>
       </View>;
     }) : <Text style={[styles.ruleDescription, styles.historyEmpty]}>
@@ -88,7 +89,7 @@ export function SavingsScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const balance = useSavingsBalance();
+  const balance = useSavingsBalance(true);
   const [codeOpen, setCodeOpen] = useState(false);
   const loading = auth.loading || (!!auth.user && balance.state.status === 'loading');
   const gate = useSkeletonGate(loading);
@@ -100,9 +101,7 @@ export function SavingsScreen() {
   const illustrationSize = Math.min(222, (width - 2 * horizontalPadding) * 222 / 351);
   const savings = balance.state.status === 'ready' ? balance.state.data : undefined;
   const amount = balance.state.status === 'ready' ? balance.state.amount : 0;
-  const pending = savings?.pending_kopecks === undefined ? savings?.pending_amount_rub ?? 0 : savings.pending_kopecks / 100;
-  const pendingOnly = amount === 0 && pending > 0;
-  const displayAmount = pendingOnly ? pending : amount;
+  const pending = savings?.pending_bonuses ?? (savings?.pending_kopecks === undefined ? savings?.pending_amount_rub ?? 0 : savings.pending_kopecks / 100);
   const signIn = () => navigation.navigate('EmailSignIn');
 
   return <View style={styles.screen} testID="screen-savings">
@@ -112,11 +111,11 @@ export function SavingsScreen() {
         paddingBottom: Math.max(120, bottomInset + tabBarLayout.height + 20),
       }]}>
       <View style={styles.header}>
-        <View style={styles.heading} accessibilityRole="header" accessibilityLabel="Тут копят рубли">
+        <View style={styles.heading} accessibilityRole="header" accessibilityLabel="Тут копят бонусы">
           <Text style={styles.headingText}>Тут копят</Text>
           <View style={styles.stickerSlot}>
-            <Image source={require('../../assets/savings/title-sticker.svg')} style={styles.stickerImage} contentFit="contain" accessible={false} />
-            <Text style={styles.stickerText}>рубли</Text>
+            <Image source={require('../../assets/savings/title-sticker.svg')} style={styles.stickerImage} contentFit="fill" accessible={false} />
+            <Text style={styles.stickerText}>бонусы</Text>
           </View>
         </View>
       </View>
@@ -130,14 +129,13 @@ export function SavingsScreen() {
               style={[styles.illustration, { width: illustrationSize, height: illustrationSize }]}
               contentFit="contain" accessible={false} />
             <View style={styles.balanceCopy}>
-              <Text style={styles.balanceLabel}>{guest ? 'Копилка' : 'В копилке'}</Text>
+              <Text style={styles.balanceLabel}>{guest ? 'Копилка' : 'Бонусы в копилке'}</Text>
               <Text style={styles.balanceAmount} numberOfLines={1} adjustsFontSizeToFit testID="savings-balance">
-                {guest ? '5%' : `${number.format(displayAmount)} ₽`}
+                {guest ? '10%' : number.format(amount)}
               </Text>
-              <Text style={styles.balanceHint}>{guest ? 'Возвращаем рублями\nс каждой eSIM'
-                : pendingOnly ? 'В обработке, пока eSIM не заработает'
-                : pending > 0 ? `Ещё ${number.format(pending)} ₽ в обработке`
-                : amount > 0 ? 'Копите на бесплатную eSIM' : 'С первой покупки вернём 5% в копилку'}</Text>
+              <Text style={styles.balanceHint}>{guest ? 'Начисляем бонусами\nс каждой покупки eSIM'
+                : pending > 0 ? `В обработке: ${formatBonuses(pending)}`
+                : amount > 0 ? 'Копите на бесплатную eSIM' : 'Начислим 10% бонусами после покупки'}</Text>
             </View>
           </View>
           {guest ? <ServiceButton label="Войти по почте" onPress={signIn} disabled={!online} style={styles.action} textStyle={styles.actionLabel} />
@@ -168,8 +166,8 @@ const styles = StyleSheet.create({
   header: { paddingTop: 4, paddingBottom: 8, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
   heading: { gap: 8, flexDirection: 'row', alignItems: 'center' },
   headingText: { fontFamily: displayFont, fontSize: 28, lineHeight: 36, fontWeight: '900', letterSpacing: Platform.OS === 'web' ? -1 : -0.56, color: colors.text, includeFontPadding: false },
-  stickerSlot: { width: 104, height: 41, transform: [{ rotate: '0.16deg' }] },
-  stickerImage: { width: 104, height: 41 },
+  stickerSlot: { width: 118, height: 41, transform: [{ rotate: '0.16deg' }] },
+  stickerImage: { width: 118, height: 41 },
   stickerText: { position: 'absolute', left: 11, top: 3, fontFamily: displayFont, fontSize: 28, lineHeight: 36, fontWeight: '900', letterSpacing: -0.56, color: colors.text, includeFontPadding: false },
   balanceCard: { minHeight: 184, borderRadius: 24, cornerSmoothing: 0.6, overflow: 'hidden', backgroundColor: colors.lime },
   balanceCopy: { width: '56%', paddingTop: 18, paddingBottom: 20, paddingLeft: 18 },

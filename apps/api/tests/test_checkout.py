@@ -181,7 +181,7 @@ def test_savings_reports_only_a_verified_empty_account(checkout_env):
 
 
 @pytest.mark.parametrize('checkout_env', ['2026-01-01T00:00:00Z'], indirect=True)
-def test_cashback_uses_captured_payment_and_first_registration(checkout_env):
+def test_purchase_credits_ten_percent_on_capture_before_esim_issuance(checkout_env):
     client, provider, _, now, settings = checkout_env
     headers, _ = login(checkout_env)
     provider.amount = 45.50
@@ -195,19 +195,19 @@ def test_cashback_uses_captured_payment_and_first_registration(checkout_env):
         return response.json()
 
     assert balance()['history'] == []
-    provider.orders[order_id].update(state='delivered', esim_status='activated')
+    provider.orders[order_id].update(state='paid', payment_state='captured')
     assert client.get(order_url, headers=headers).status_code == 200
-    pending = balance()
-    assert pending['available_kopecks'] == 0
-    assert pending['pending_kopecks'] == 228
-    assert pending['history'][0]['pending'] is True
+    captured = balance()
+    assert captured['available_bonuses'] == 4.55
+    assert captured['pending_bonuses'] == 0
 
-    provider.orders[order_id]['activated_at'] = datetime.now(timezone.utc).isoformat()
+    provider.orders[order_id].update(state='delivered', activated_at=datetime.now(timezone.utc).isoformat())
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert list(pool.map(lambda _: client.get(order_url, headers=headers).status_code, range(2))) == [200, 200]
     settled = balance()
-    assert settled['available_kopecks'] == 228
-    assert settled['amount_rub'] == 2.28
+    assert settled == captured
+    assert settled['available_kopecks'] == 455
+    assert settled['amount_rub'] == 4.55
     assert settled['pending_kopecks'] == 0
     assert len(settled['history']) == 1
     assert settled['history'][0]['pending'] is False
@@ -228,7 +228,7 @@ def test_cashback_uses_captured_payment_and_first_registration(checkout_env):
         assert client.get(order_url, headers=headers).status_code == 200
     refunded = balance()
     assert refunded['available_kopecks'] == 0
-    assert sorted(row['amount_kopecks'] for row in refunded['history']) == [-228, 228]
+    assert sorted(row['amount_kopecks'] for row in refunded['history']) == [-455, 455]
     provider.orders[order_id].update(state='delivered', payment_state='captured')
     assert client.get(order_url, headers=headers).status_code == 200
     assert balance() == refunded
@@ -253,7 +253,7 @@ def test_cashback_worker_recovers_an_unobserved_order_after_restart(checkout_env
         while True:
             response = restarted.get('/api/me/savings', headers=headers)
             assert response.status_code == 200, response.text
-            if response.json()['available_kopecks'] == 5845:
+            if response.json()['available_kopecks'] == 11690:
                 break
             assert time.monotonic() < deadline, response.text
             time.sleep(0.01)

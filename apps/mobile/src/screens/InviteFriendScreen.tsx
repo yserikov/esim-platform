@@ -35,7 +35,7 @@ function InviteArtwork() {
     </View>
     <View style={[styles.bonus, styles.secondBonus]}>
       <Image source={artwork.bonus} style={styles.bonusImage} accessible={false} />
-      <Text style={styles.bonusText}>+200 ₽</Text>
+      <Text style={styles.bonusText}>+200 бонусов</Text>
     </View>
   </View>;
 }
@@ -50,19 +50,19 @@ export function InviteFriendScreen({ onBack }: { onBack: () => void }) {
       paddingHorizontal: Math.max(12, insets.left, insets.right),
     }]}>
     <View style={styles.inset}><GlassActionButton action="back" onPress={onBack} /></View>
-    <View style={styles.heading} accessibilityRole="header" accessibilityLabel="Зовите друзей — по 200 ₽ за друга">
+    <View style={styles.heading} accessibilityRole="header" accessibilityLabel="Зовите друзей — по 200 бонусов за друга">
       <Text style={styles.title}>Зовите друзей —</Text>
       <View style={styles.stickerSlot}>
         <View style={styles.sticker}>
           <Image source={artwork.heading} style={styles.stickerImage} contentFit="fill" accessible={false} />
-          <Text style={[styles.title, styles.stickerText]} numberOfLines={1} adjustsFontSizeToFit>по 200 ₽ за друга</Text>
+          <Text style={[styles.title, styles.stickerText]} numberOfLines={1} adjustsFontSizeToFit>по 200 бонусов за друга</Text>
         </View>
       </View>
     </View>
     <View style={[styles.card, styles.banner]}>
       <Text style={styles.bannerTitle} accessibilityRole="header">Вам и другу</Text>
       <Text style={styles.bannerText}>
-        Другу — скидка 10% на первую eSIM. Вам — 200 ₽ в копилку, когда друг потратит у нас 500 ₽ на eSIM
+        Другу — скидка 10% на первую eSIM. Вам — 200 бонусов в копилку, когда друг потратит у нас 500 ₽ на eSIM
       </Text>
       <InviteArtwork />
     </View>

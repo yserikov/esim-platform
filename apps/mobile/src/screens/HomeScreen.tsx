@@ -148,11 +148,11 @@ export function HomeScreen() {
         </ScrollView>
       </View>
 
-      <Pressable onPress={() => navigation.navigate('Savings')} accessibilityRole="button" accessibilityLabel="Копите на интернет. 5% с каждой eSIM — рублями в копилку"
+      <Pressable onPress={() => navigation.navigate('Savings')} accessibilityRole="button" accessibilityLabel="Копите на интернет. 10% бонусами с каждой покупки eSIM"
         testID="home-savings-banner" style={({ pressed }) => [styles.banner, { height: 168 * bannerScale }, pressed && styles.pressed]}>
         <View pointerEvents="none" style={[styles.bannerArtwork, { transform: [{ scale: bannerScale }], transformOrigin: 'top left' }]}>
           <Text style={styles.savingsTitle}>{'Копите\nна\u00a0интернет'}</Text>
-          <Text style={styles.savingsSubtitle}>{'5% с\u00a0каждой eSIM —\nрублями в\u00a0копилку'}</Text>
+          <Text style={styles.savingsSubtitle}>{'10% с каждой покупки eSIM —\nбонусами в копилку'}</Text>
           <Image source={assets.savingsBanner} style={styles.savingsIllustration} contentFit="cover" accessible={false} />
         </View>
       </Pressable>

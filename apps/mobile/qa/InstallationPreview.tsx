@@ -31,7 +31,7 @@ function Phone({ initial }: { initial?: InstallationMethod }) {
   const [order] = useState(fixture);
   return <View style={styles.scaled}>
     <View style={styles.phone}>
-      <PurchasedEsimView order={order} cashbackRub={44} topInset={48} bottomInset={42} onInstall={() => setOpen(true)} onLater={close}
+      <PurchasedEsimView order={order} cashbackBonuses={16.9} topInset={48} bottomInset={42} onInstall={() => setOpen(true)} onLater={close}
         country={{ id: order.esim.id, display_name: order.esim.name, image_url: order.esim.image, country_iso2: null,
           min_price_amount: null, min_price_currency: null, network: 'Turkcell · 5G' }} />
       {open && <InstallationSheet order={order} topInset={48} bottomInset={42} onClose={close} onRefresh={() => {}} refreshing={false} initialMethod={initial} previewQuickSupported loadQr={() => Promise.reject(new Error('Это превью с тестовыми данными. Реальный QR доступен после покупки.'))} />}

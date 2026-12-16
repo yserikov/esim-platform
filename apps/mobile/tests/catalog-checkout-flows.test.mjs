@@ -151,13 +151,13 @@ test('savings shows zero until rewards are available and keeps retryable errors 
       React.createElement(Profile, { key: 'profile', user: { id: 'user', email: 'test@example.com' } }),
       React.createElement(Savings, { key: 'savings' }),
     ])));
-    assert.equal(requests, 1, 'both screens reuse the same result');
-    assert.equal(a.node(screen, 'savings-balance', 'Text').props.children, '0 ₽');
-    assert.equal(a.node(screen, 'profile-savings-balance', 'Text').props.children, '0 ₽');
+    assert.equal(requests, 2, 'savings refreshes the preloaded balance when it opens');
+    assert.equal(a.node(screen, 'savings-balance', 'Text').props.children, '0');
+    assert.equal(a.node(screen, 'profile-savings-balance', 'Text').props.children, '0 бонусов');
     assert.equal(screen.root.findAllByType('Text').some(text => text.props.children === 'Начисления пока недоступны'), false);
     const card = a.node(screen, 'savings-balance-card', 'View');
     assert.deepEqual(card.findAllByType('Text').map(text => text.props.children),
-      ['В копилке', '0 ₽', 'С первой покупки вернём 5% в копилку']);
+      ['Бонусы в копилке', '0', 'Начислим 10% бонусами после покупки']);
     assert.ok(a.node(screen, 'savings-how-it-works', 'View'));
     assert.equal(a.node(screen, 'savings-load-error', 'View'), undefined);
   } finally { await act(() => screen.unmount()); }
@@ -169,8 +169,8 @@ test('savings shows zero until rewards are available and keeps retryable errors 
     assert.equal(retry.findByType('Text').props.children, 'Повторить');
     balanceError = null;
     await act(() => retry.props.onPress());
-    assert.equal(a.node(failed, 'savings-balance', 'Text').props.children, '0 ₽');
-    assert.ok(failed.root.findAllByType('Text').some(text => text.props.children === 'С первой покупки вернём 5% в копилку'));
+    assert.equal(a.node(failed, 'savings-balance', 'Text').props.children, '0');
+    assert.ok(failed.root.findAllByType('Text').some(text => text.props.children === 'Начислим 10% бонусами после покупки'));
     const choose = failed.root.findAllByType('Pressable').find(button =>
       button.findAllByType('Text').some(text => text.props.children === 'Обменять на бесплатную eSIM'));
     await act(() => choose.props.onPress());
@@ -196,8 +196,9 @@ test('savings shows invitation progress and pending cashback from the API', asyn
   const { SavingsBalanceProvider } = a.load(root + '/hooks/useSavingsBalance.tsx');
   const savings = await a.mount('/screens/SavingsScreen.tsx', undefined, SavingsBalanceProvider);
   try {
-    assert.equal(a.node(savings, 'savings-balance', 'Text').props.children, '16 ₽');
+    assert.equal(a.node(savings, 'savings-balance', 'Text').props.children, '0');
     assert.equal(a.node(savings, 'savings-friend-code', 'Pressable'), undefined);
+    assert.ok(savings.root.findAllByType('Text').some(text => text.props.children === 'В обработке: 16 бонусов'));
     const progress = a.node(savings, 'savings-referral-progress', 'View');
     assert.deepEqual(progress.findByProps({ accessibilityRole: 'progressbar' }).props.accessibilityValue, { min: 0, max: 500, now: 320 });
     assert.ok(progress.findAllByType('Text').some(text => text.props.children === 'Скидка 10% за приглашение уже использована'));
@@ -213,10 +214,10 @@ test('guest savings shows the cashback rate and opens email sign-in', async () =
   const { SavingsBalanceProvider } = a.load(root + '/hooks/useSavingsBalance.tsx');
   const savings = await a.mount('/screens/SavingsScreen.tsx', undefined, SavingsBalanceProvider);
   try {
-    assert.equal(a.node(savings, 'savings-balance', 'Text').props.children, '5%');
+    assert.equal(a.node(savings, 'savings-balance', 'Text').props.children, '10%');
     const card = a.node(savings, 'savings-balance-card', 'View');
     assert.deepEqual(card.findAllByType('Text').map(text => text.props.children),
-      ['Копилка', '5%', 'Возвращаем рублями\nс каждой eSIM']);
+      ['Копилка', '10%', 'Начисляем бонусами\nс каждой покупки eSIM']);
     assert.ok(a.node(savings, 'savings-how-it-works', 'View'));
     const signIn = savings.root.findByType('Pressable');
     assert.equal(signIn.findByType('Text').props.children, 'Войти по почте');
@@ -1059,7 +1060,7 @@ test('profile deletion requires confirmation and leaves the screen after success
     assert.equal(requests, 0);
     const labels = screen.root.findAllByType('Text').map(item => item.props.children);
     assert.ok(labels.includes('1 активная eSIM — 3,2 ГБ'));
-    assert.ok(labels.includes('640 ₽ в копилке'));
+    assert.ok(labels.includes('640 бонусов в копилке'));
     assert.ok(labels.includes('Удалить навсегда'));
     assert.ok(labels.includes('Оставить аккаунт'));
     await act(() => button('profile-cancel-delete').props.onPress());

@@ -15,6 +15,7 @@ import { fetchNotificationPreferences } from '../api/auth';
 import { useAuth } from '../auth/AuthProvider';
 import { useOnline } from '../service/connectivity';
 import { useSavingsBalance } from '../hooks/useSavingsBalance';
+import { formatBonuses } from '../catalog/bonusPricing';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/stack';
 import type { RootTabParamList } from '../navigation/tabs';
@@ -71,8 +72,7 @@ export function ProfileAccountScreen({ user }: { user: AuthUser }) {
     return () => { active = false; };
   }, [accessToken, online]));
   const { state: savings } = useSavingsBalance();
-  const balance = savings.status === 'ready' ? `${new Intl.NumberFormat('ru-RU').format(savings.amount)} ₽`
-    : savings.status === 'unavailable' ? '0 ₽' : null;
+  const balance = formatBonuses(savings.status === 'ready' ? savings.amount : 0);
   const balanceHint = savings.status === 'error' ? 'Баланс пока недоступен' : null;
   const navigation = useNavigation<BottomTabNavigationProp<RootTabParamList>>();
   const stack = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -108,7 +108,7 @@ export function ProfileAccountScreen({ user }: { user: AuthUser }) {
           ? <ActivityIndicator size="small" color={colors.ink} style={styles.balanceLoading} accessible={false} />
           : <Text style={styles.balance} numberOfLines={1} adjustsFontSizeToFit testID="profile-savings-balance">{balance}</Text>}
         <View style={styles.cashback}>
-          <Text style={styles.cashbackText} numberOfLines={1} adjustsFontSizeToFit>{balanceHint ?? '5% с каждой покупки'}</Text>
+          <Text style={styles.cashbackText} numberOfLines={1} adjustsFontSizeToFit>{balanceHint ?? '10% с каждой покупки'}</Text>
         </View>
         <Image source={assets.mascot} style={styles.mascot} contentFit="contain" transition={0} accessible={false} />
       </SavingsPressable>
@@ -116,7 +116,7 @@ export function ProfileAccountScreen({ user }: { user: AuthUser }) {
       <View style={styles.card} testID="profile-purchases">
         <View style={styles.cardHeading}><Text style={styles.cardTitle} accessibilityRole="header">Покупки</Text></View>
         <AccountRow label="Мои eSIM" icon={assets.esims} testID="profile-my-esims" divider onPress={() => navigation.navigate('MyEsims')} />
-        <AccountRow label="Пригласить друга" icon={assets.invite} detail="+200 ₽" accent testID="profile-invite" onPress={() => stack.navigate('Loyalty', { mode: 'invite' })} />
+        <AccountRow label="Пригласить друга" icon={assets.invite} detail="+200 бонусов" accent testID="profile-invite" onPress={() => stack.navigate('Loyalty', { mode: 'invite' })} />
       </View>
 
       <View style={styles.card} testID="profile-settings">

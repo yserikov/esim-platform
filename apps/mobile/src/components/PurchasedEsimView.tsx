@@ -5,6 +5,7 @@ import { fonts, StyleSheet } from '../ui/design';
 import { Text } from '../ui/Text';
 import type { OrderData } from '../../../../packages/shared/contracts/checkout';
 import type { CatalogEsim } from '../../../../packages/shared/contracts/catalog';
+import { formatBonuses } from '../catalog/bonusPricing';
 import { orderCountry, orderDataLabel, orderPrice } from '../orders/display';
 import { installationState } from '../orders/installation';
 import { esimDisplayStatus, trafficDisplay } from '../orders/myEsims';
@@ -42,9 +43,9 @@ export function AllowanceRing({ ratio, amount, caption }: { ratio: number; amoun
   </View>;
 }
 
-type Props = { order: OrderData; country?: CatalogEsim; cashbackRub?: number; topInset: number; bottomInset: number; onInstall: () => void; onLater: () => void };
+type Props = { order: OrderData; country?: CatalogEsim; cashbackBonuses?: number; topInset: number; bottomInset: number; onInstall: () => void; onLater: () => void };
 
-export function PurchasedEsimView({ order, country, cashbackRub, topInset, bottomInset, onInstall, onLater }: Props) {
+export function PurchasedEsimView({ order, country, cashbackBonuses, topInset, bottomInset, onInstall, onLater }: Props) {
   const traffic = trafficDisplay(order);
   const duration = formatDuration(order.tariff.duration);
   const expiry = order.expires_at ? new Date(order.expires_at) : null;
@@ -84,11 +85,11 @@ export function PurchasedEsimView({ order, country, cashbackRub, topInset, botto
           </View>
         </View>
       </View>
-      {cashbackRub !== undefined && cashbackRub > 0 && <View style={styles.notice} testID="purchased-cashback">
+      {cashbackBonuses !== undefined && cashbackBonuses > 0 && <View style={styles.notice} testID="purchased-cashback">
         <View style={styles.coins}>
           {coinPositions.map(([left, top]) => <Image key={top} source={assets.coin} style={[styles.coin, { left, top }]} contentFit="contain" accessible={false} />)}
         </View>
-        <Text style={styles.cashback}>+{new Intl.NumberFormat('ru-RU').format(cashbackRub)} ₽ в копилку — спишете в следующий раз</Text>
+        <Text style={styles.cashback}>{'+' + formatBonuses(cashbackBonuses)} в копилку</Text>
       </View>}
       <View style={styles.notice}>
         <Image source={assets.wifi} style={styles.wifi} contentFit="contain" accessible={false} />

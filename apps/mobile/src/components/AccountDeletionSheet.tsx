@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getOrder, getUserOrders } from '../api/checkout';
 import { modalDragStyle, useModalSwipe } from '../hooks/useModalSwipe';
 import { useSavingsBalance } from '../hooks/useSavingsBalance';
+import { formatBonuses } from '../catalog/bonusPricing';
 import { formatTotalRemaining, groupOrders, type DisplayOrder } from '../orders/myEsims';
 import { colors } from '../theme';
 import { fonts, StyleSheet } from '../ui/design';
@@ -61,7 +62,7 @@ export function AccountDeletionSheet({ accessToken, busy, online, error, onClose
   const insets = useSafeAreaInsets();
   const swipe = useModalSwipe(onClose, { waitForShow: true, canDismiss: () => !busy });
   const { state: savings } = useSavingsBalance();
-  const savingsLabel = savings.status === 'ready' ? `${number.format(savings.amount)} ₽ в копилке`
+  const savingsLabel = savings.status === 'ready' ? `${formatBonuses(savings.amount)} в копилке`
     : savings.status === 'loading' ? 'Загружаем баланс копилки…' : 'Баланс копилки недоступен';
   const [active, setActive] = useState<{ token: string; label: string } | null>(null);
   useEffect(() => {

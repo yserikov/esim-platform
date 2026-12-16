@@ -248,7 +248,10 @@ class OrdersService:
                 # Persist identity before parsing optional fields or replying.
                 self.store.finish(attempt, "created", int(self.clock()), order_id)
                 finished = True
-                return self.normalize(raw, user_id, order_id)
+                order = self.normalize(raw, user_id, order_id)
+                if self.cashback is not None and order.payment.state == "captured":
+                    self.cashback.observe(order, int(self.clock()))
+                return order
             if response.status_code == 402:
                 detail = response.json().get("error", {}).get("detail", "")
                 match = re.search(r"\border_id=([0-9a-fA-F-]{36})\b", detail)

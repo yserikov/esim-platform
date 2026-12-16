@@ -29,7 +29,7 @@ export function FriendCodeSheet({ onClose }: { onClose: () => void }) {
           <View {...swipe.panHandlers} style={[s.header, modalDragStyle]}>
             <View style={s.handle} />
             <Text style={s.title} accessibilityRole="header">Код друга</Text>
-            <Text style={s.description}>Скидка 10% на первую eSIM — вам. 200 ₽ — другу, когда вы потратите у нас 500 ₽</Text>
+            <Text style={s.description}>Скидка 10% на первую eSIM — вам. 200 бонусов — другу, когда вы потратите у нас 500 ₽</Text>
           </View>
           <ScrollView {...swipe.scrollProps} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
             contentContainerStyle={[s.form, { paddingBottom: Math.max(34, insets.bottom) }]}>

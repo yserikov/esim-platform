@@ -1,4 +1,4 @@
-"""Reconcile 5% cashback from verified provider orders."""
+"""Credit and reverse purchase bonuses from verified provider payments."""
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Literal
@@ -19,6 +19,7 @@ class SavingsHistoryEntry(BaseModel):
     title: str
     amount_rub: float
     amount_kopecks: int | None = None
+    amount_bonuses: float | None = None
     occurred_at: AwareDatetime
     pending: bool | None = None
 
@@ -28,6 +29,8 @@ class SavingsBalance(BaseModel):
     pending_amount_rub: float | None = None
     available_kopecks: NonNegativeInt | None = None
     pending_kopecks: NonNegativeInt | None = None
+    available_bonuses: float | None = None
+    pending_bonuses: float | None = None
     referral: SavingsReferral | None = None
     history: list[SavingsHistoryEntry] | None = None
 
@@ -81,21 +84,18 @@ class CashbackStore:
                 next_check = None
                 events.append(("cancelled", previous.get("pending", 0)))
             elif order.payment.state == "captured":
-                # The SDK reports major units, despite the field suffix.
+                # The SDK reports major units. Ten hundredths of a bonus accrue
+                # per ruble paid. Preserve amounts already recorded at the old rate.
                 amount = previous.get("pending")
                 if amount is None:
-                    amount = int((Decimal(str(order.payment.amount_minor)) * 5).quantize(
+                    amount = int((Decimal(str(order.payment.amount_minor)) * 10).quantize(
                         Decimal("1"), rounding=ROUND_HALF_UP
                     ))
                 if amount == 0:
                     next_check = None
                 else:
-                    events.append(("pending", amount))
-                    if order.state == "delivered" and order.activated_at is not None:
-                        events.append(("settled", amount))
-                        next_check = now + 86400
-                    else:
-                        next_check = now + 900
+                    events.append(("settled", amount))
+                    next_check = now + 86400
             elif order.state == "failed" and order.payment.state == "failed" and "pending" not in previous:
                 next_check = None
 
@@ -136,9 +136,10 @@ class CashbackStore:
             if len(history) < 50:
                 history.append(SavingsHistoryEntry(
                     id=f'{row["order_id"]}:{kind}',
-                    title="Возврат кешбэка" if kind == "refunded" else "Кешбэк за eSIM",
-                    amount_rub=amount / 100, amount_kopecks=amount,
+                    title="Списание бонусов при возврате" if kind == "refunded" else "Бонусы за покупку eSIM",
+                    amount_rub=amount / 100, amount_kopecks=amount, amount_bonuses=amount / 100,
                     occurred_at=row["occurred_at"], pending=kind == "pending",
                 ))
         return SavingsBalance(amount_rub=available / 100, pending_amount_rub=pending / 100,
-                              available_kopecks=available, pending_kopecks=pending, history=history)
+                              available_kopecks=available, pending_kopecks=pending,
+                              available_bonuses=available / 100, pending_bonuses=pending / 100, history=history)

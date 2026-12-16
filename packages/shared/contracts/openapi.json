@@ -4699,6 +4699,28 @@
             ],
             "title": "Pending Kopecks"
           },
+          "available_bonuses": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available Bonuses"
+          },
+          "pending_bonuses": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Bonuses"
+          },
           "referral": {
             "anyOf": [
               {
@@ -4754,6 +4776,17 @@
               }
             ],
             "title": "Amount Kopecks"
+          },
+          "amount_bonuses": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Bonuses"
           },
           "occurred_at": {
             "type": "string",
