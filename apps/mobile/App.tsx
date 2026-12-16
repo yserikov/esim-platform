@@ -78,6 +78,10 @@ export default function App() {
     const { MyEsimsPreview } = require('./qa/MyEsimsPreview');
     return <MyEsimsPreview />;
   }
+  if (__DEV__ && Platform.OS === 'web' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('visual') === 'bonus-exchange') {
+    const { BonusExchangePreview } = require('./qa/BonusExchangePreview');
+    return <BonusExchangePreview />;
+  }
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />

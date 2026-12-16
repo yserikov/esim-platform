@@ -41,6 +41,9 @@ function app({ summary = async () => ({ data: base }), create = async () => ({ d
   };
   const mocks = {
     'react-native': { ActivityIndicator: 'ActivityIndicator', View: host('NativeView'), Pressable: host('NativePressable'), Animated,
+      SectionList: ({ sections, renderItem, keyExtractor, ListHeaderComponent }) => React.createElement('SectionList', {},
+        ListHeaderComponent, sections.flatMap(section => section.data.map((item, index) =>
+          React.createElement(React.Fragment, { key: keyExtractor(item) }, renderItem({ item, index, section }))))),
       FlatList: React.forwardRef(({ data, renderItem, keyExtractor, initialNumToRender, ListHeaderComponent, ListFooterComponent, ...props }, ref) =>
         React.createElement('FlatList', { ...props, ref, data, initialNumToRender }, ListHeaderComponent,
           data.slice(0, initialNumToRender).map((item, index) => React.createElement(React.Fragment, { key: keyExtractor(item) }, renderItem({ item, index }))), ListFooterComponent)),
@@ -53,7 +56,7 @@ function app({ summary = async () => ({ data: base }), create = async () => ({ d
       addListener(event, listener) { keyboardEvents.set(event, listener); return { remove: () => keyboardEvents.delete(event) }; },
     }, KeyboardAvoidingView: 'KeyboardAvoidingView', Modal: p => p.visible ? React.createElement('Modal', p, p.children) : null, Platform: { OS: platform }, useWindowDimensions: () => ({ width: 375, height: 812 }) },
     'expo-image': { Image: 'Image' },
-    'react-native-svg': { __esModule: true, default: 'Svg', Circle: 'Circle' },
+    'react-native-svg': { __esModule: true, default: 'Svg', Circle: 'Circle', Path: 'Path' },
     'expo-linear-gradient': { LinearGradient: 'LinearGradient' },
     '@react-native-safe-area-context': {},
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 48, bottom: 34, left: 0, right: 0 }) },
@@ -110,6 +113,90 @@ function app({ summary = async () => ({ data: base }), create = async () => ({ d
   };
   return { mount, component, load, calls, navigations, props, node, keyboardEvents, animations, scrollCalls, shares };
 }
+
+test('bonus picker searches by city and the tariff flow previews an affordable exchange without a paid checkout', async () => {
+  const affordable = { ...tariff, id: '3gb', price_amount_minor: 590, data_amount: { amount: 3, unit: 'GB' } };
+  const foreignCurrency = { ...tariff, id: 'foreign', price_amount_minor: 1, price_currency: 'USD' };
+  const a = app({
+    categories: [{ title: 'Европа', esims: [country] }],
+    tariffsByEsim: { tr: { esim: country, tariffs: [tariff, affordable, foreignCurrency] } },
+    modules: { '/hooks/useSavingsBalance': { useSavingsBalance: () => ({ state: { status: 'ready', amount: 640 } }) } },
+  });
+  const picker = await a.mount('/screens/BonusPickerScreen.tsx', a.props);
+  try {
+    const sheet = a.node(picker, 'bonus-picker', 'View');
+    await act(() => sheet.props.onLayout({ nativeEvent: { layout: { height: 720, y: 56 } } }));
+    assert.deepEqual(a.animations.slice(0, 2), modalOpening);
+    await act(() => a.node(picker, 'bonus-destination-search', 'Input').props.onChangeText('Стамбул'));
+    await act(() => a.node(picker, 'bonus-destination-tr', 'Pressable').props.onPress());
+    assert.deepEqual(a.navigations.at(-1), ['BonusTariffs', { destination: country }]);
+  } finally { await act(() => picker.unmount()); }
+  const screen = await a.mount('/screens/BonusTariffsScreen.tsx', {
+    ...a.props, route: { params: a.navigations.at(-1)[1] },
+  });
+  try {
+    assert.equal(a.node(screen, 'bonus-tariff-5gb', 'Pressable').props.disabled, true);
+    assert.equal(a.node(screen, 'bonus-tariff-foreign', 'Pressable').props.disabled, true);
+    assert.equal(a.node(screen, 'bonus-tariff-3gb', 'Pressable').props.accessibilityState.checked, true);
+    const choose = screen.root.findAllByType('Pressable').find(button =>
+      button.findAllByType('Text').some(text => text.props.children === 'Выбрать'));
+    await act(() => choose.props.onPress());
+    const confirmation = a.node(screen, 'bonus-confirmation', 'View');
+    assert.ok(confirmation.findAllByType('Text').some(text => text.props.children === '50 бонусов'));
+    const slider = a.node(screen, 'bonus-confirm-disabled', 'View');
+    assert.equal(slider.props.accessibilityState.disabled, true);
+    assert.equal(slider.props.onPress, undefined);
+    assert.deepEqual(a.calls, []);
+    assert.equal(a.navigations.length, 1);
+  } finally { await act(() => screen.unmount()); }
+});
+
+for (const platform of ['web', 'ios']) test(`bonus demo slider renders its arrow and confirms one horizontal drag on ${platform}`, async () => {
+  const previousDev = globalThis.__DEV__;
+  globalThis.__DEV__ = true;
+  const a = app({ platform, modules: { '/hooks/useSavingsBalance': { useSavingsBalance: () => ({ state: { status: 'unavailable' } }) } } });
+  const { BonusTariffsView } = a.load(root + '/screens/BonusTariffsScreen.tsx');
+  const affordable = { ...tariff, price_amount_minor: 590 };
+  const confirmations = [];
+  let renderer;
+  try {
+    await act(() => {
+      renderer = TestRenderer.create(React.createElement(BonusTariffsView, {
+        destination: country, balance: 640, catalog: { status: 'ready', data: { esim: country, tariffs: [affordable] } },
+        onReload() {}, onBack() {}, onDemoConfirm: (...args) => confirmations.push(args),
+      }));
+    });
+    const choose = renderer.root.findAllByType('Pressable').find(button =>
+      button.findAllByType('Text').some(text => text.props.children === 'Выбрать'));
+    await act(() => choose.props.onPress());
+    const slider = a.node(renderer, 'bonus-demo-slider', 'View');
+    assert.equal(slider.findByType('Path').props.stroke, a.load(root + '/theme.ts').colors.tariffAccent);
+    const gesture = slider.findAllByType('View').find(node => typeof node.props.onPanResponderRelease === 'function');
+    await act(() => {
+      slider.props.onLayout({ nativeEvent: { layout: { width: 350 } } });
+      assert.equal(gesture.props.onMoveShouldSetPanResponderCapture(null, { dx: 8, dy: 20, numberActiveTouches: 1 }), false);
+      assert.equal(gesture.props.onMoveShouldSetPanResponderCapture(null, { dx: 8, dy: 3, numberActiveTouches: 2 }), false);
+      assert.equal(gesture.props.onMoveShouldSetPanResponderCapture(null, { dx: 8, dy: 3, numberActiveTouches: 1 }), true);
+      gesture.props.onPanResponderGrant();
+      gesture.props.onPanResponderMove(null, { dx: 50 });
+      gesture.props.onPanResponderRelease(null, { dx: 50 });
+    });
+    assert.equal(confirmations.length, 0);
+    await act(() => {
+      assert.equal(gesture.props.onMoveShouldSetPanResponderCapture(null, { dx: 12, dy: 0, numberActiveTouches: 1 }), true);
+      gesture.props.onPanResponderGrant();
+      gesture.props.onPanResponderMove(null, { dx: 220 });
+      assert.equal(gesture.props.style.transform[0].translateX.value, 232);
+      gesture.props.onPanResponderRelease(null, { dx: 220 });
+      gesture.props.onPanResponderRelease(null, { dx: 220 });
+    });
+    assert.deepEqual(confirmations, [[country, affordable, 590]]);
+    assert.deepEqual(a.calls, []);
+  } finally {
+    if (renderer) await act(() => renderer.unmount());
+    globalThis.__DEV__ = previousDev;
+  }
+});
 
 test('both authorization sheets close with the glass cross', async () => {
   const a = app({ platform: 'ios' });

@@ -25,6 +25,8 @@ export type RootStackParamList = {
   ProfileDocuments: undefined;
   ProfileDocument: { id: ProfileDocumentId };
   Loyalty: { mode: 'invite' | 'exchange' };
+  BonusPicker: undefined;
+  BonusTariffs: { destination: CatalogEsim; regionTitle?: string };
   ProfileEdit: undefined;
   EmailSignIn: undefined;
   EmailCode: { challenge: SendCodeResponse; receivedAt: number; returnToCheckout?: boolean };

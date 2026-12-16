@@ -14,6 +14,8 @@ import { SavingsScreen } from '../screens/SavingsScreen';
 import { EmailSignInScreen } from '../screens/EmailSignInScreen';
 import { EmailCodeScreen } from '../screens/EmailCodeScreen';
 import { LoyaltyScreen } from '../screens/LoyaltyScreen';
+import { BonusPickerScreen } from '../screens/BonusPickerScreen';
+import { BonusTariffsScreen } from '../screens/BonusTariffsScreen';
 import { HelpScreen } from '../screens/HelpScreen';
 import { SupportFaqScreen } from '../screens/SupportFaqScreen';
 import { EsimGuideScreen } from '../screens/EsimGuideScreen';
@@ -62,6 +64,8 @@ export function AppNavigator() {
     <Stack.Screen name="Main" component={MainTabs} />
     <Stack.Screen name="TripSearch" component={TripSearchScreen} options={{ gestureEnabled: false }} />
     <Stack.Screen name="Loyalty" component={LoyaltyScreen} />
+    <Stack.Screen name="BonusPicker" component={BonusPickerScreen} options={{ presentation: 'transparentModal', animation: 'none', gestureEnabled: false, contentStyle: { backgroundColor: 'transparent' } }} />
+    <Stack.Screen name="BonusTariffs" component={BonusTariffsScreen} />
     <Stack.Screen name="Help" component={HelpScreen} />
     <Stack.Screen name="SupportFaq" component={SupportFaqScreen} />
     <Stack.Screen name="EsimGuide" component={EsimGuideScreen} />
