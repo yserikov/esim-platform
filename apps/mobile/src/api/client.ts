@@ -23,7 +23,7 @@ export function getApiBaseUrl(): string {
   throw new Error('Не удалось подключиться к каталогу. Попробуйте позже.');
 }
 
-export async function requestApi<T>(path: string, signal: AbortSignal, accessToken?: string): Promise<T> {
+export async function requestApi<T>(path: string, signal: AbortSignal, accessToken?: string, post?: object): Promise<T> {
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal.addEventListener('abort', abort, { once: true });
@@ -34,7 +34,9 @@ export async function requestApi<T>(path: string, signal: AbortSignal, accessTok
   try {
     const response = await fetch(`${getApiBaseUrl()}${path}`, {
       signal: controller.signal,
-      headers: { Accept: 'application/json', ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
+      method: post ? 'POST' : 'GET',
+      body: post ? JSON.stringify(post) : undefined,
+      headers: { Accept: 'application/json', ...(post ? { 'Content-Type': 'application/json' } : {}), ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
     });
     if (response.status === 401) reportUnauthorized(accessToken);
     const body: unknown = await response.json().catch((error) => {

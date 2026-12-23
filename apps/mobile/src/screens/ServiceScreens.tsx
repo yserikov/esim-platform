@@ -72,8 +72,8 @@ export function OrderLinkScreen({ navigation, route }: NativeStackScreenProps<Ro
   return <ServiceState kind="session" primary={{ label: 'Войти по почте', disabled: !online, onPress: () => navigation.navigate('EmailSignIn') }} />;
 }
 
-export function InviteLinkScreen({ navigation }: NativeStackScreenProps<RootStackParamList, 'InviteLink'>) {
-  return <InviteFriendScreen onBack={() => navigation.goBack()} />;
+export function InviteLinkScreen({ navigation, route }: NativeStackScreenProps<RootStackParamList, 'InviteLink'>) {
+  return <InviteFriendScreen onBack={() => navigation.goBack()} onSignIn={() => navigation.navigate("EmailSignIn")} initialCode={route.params?.code} />;
 }
 
 const styles = StyleSheet.create({

@@ -217,14 +217,22 @@ test('savings shows zero until rewards are available and keeps retryable errors 
   }
   let balanceError = new ApiRequestError('savings_unavailable');
   let requests = 0;
+  let referral;
   const a = app({ modules: {
     '/components/Skeleton': { SkeletonBlock: 'SkeletonBlock' },
-    '/api/client': { ApiRequestError, requestApi: async (path, _signal, token) => {
+    '/api/client': { ApiRequestError, requestApi: async (path, _signal, token, body) => {
+      if (path === '/api/loyalty/settings') return { cashback_percent: 10, friend_percent: 10, referral_reward: 200, referral_goal: 500 };
+      if (path === '/api/me/referrals') {
+        assert.equal(token, 'local-test');
+        assert.deepEqual(body, { code: 'FRIEND7' });
+        referral = { state: 'discount_pending', spent_rub: 0 };
+        return { amount_rub: 0, referral };
+      }
       assert.equal(path, '/api/me/savings');
       assert.equal(token, 'local-test');
       requests++;
       if (balanceError) throw balanceError;
-      return { amount_rub: 0 };
+      return { amount_rub: 0, referral };
     } },
   } });
   const { SavingsBalanceProvider } = a.load(root + '/hooks/useSavingsBalance.tsx');
@@ -266,8 +274,9 @@ test('savings shows zero until rewards are available and keeps retryable errors 
     assert.ok(a.node(failed, 'friend-code-sheet', 'View'));
     await act(() => a.node(failed, 'friend-code-input', 'Input').props.onChangeText('friend7'));
     await act(() => a.node(failed, 'friend-code-apply', 'Pressable').props.onPress());
-    assert.ok(failed.root.findAllByType('Text').some(text => text.props.children === 'Применение кодов друга пока недоступно.'));
-    assert.equal(a.node(failed, 'savings-referral-progress', 'View'), undefined);
+    assert.equal(a.node(failed, 'friend-code-sheet', 'View'), undefined);
+    assert.ok(a.node(failed, 'savings-referral-progress', 'View'));
+    assert.equal(a.node(failed, 'savings-friend-code', 'Pressable'), undefined);
   } finally { await act(() => failed.unmount()); }
 });
 
@@ -288,7 +297,7 @@ test('savings shows invitation progress and pending cashback from the API', asyn
     assert.ok(savings.root.findAllByType('Text').some(text => text.props.children === 'В обработке: 16 бонусов'));
     const progress = a.node(savings, 'savings-referral-progress', 'View');
     assert.deepEqual(progress.findByProps({ accessibilityRole: 'progressbar' }).props.accessibilityValue, { min: 0, max: 500, now: 320 });
-    assert.ok(progress.findAllByType('Text').some(text => text.props.children === 'Скидка 10% за приглашение уже использована'));
+    assert.ok(progress.findAllByType('Text').some(text => text.props.children === 'Бонус за первую eSIM по приглашению начислен'));
     assert.ok(a.node(savings, 'savings-history', 'View').findAllByType('Text').some(text => text.props.children === 'Турция, 3 ГБ'));
   } finally { await act(() => savings.unmount()); }
 });
@@ -296,7 +305,10 @@ test('savings shows invitation progress and pending cashback from the API', asyn
 test('guest savings shows the cashback rate and opens email sign-in', async () => {
   const a = app({ signedIn: false, modules: {
     '/components/Skeleton': { SkeletonBlock: 'SkeletonBlock' },
-    '/api/client': { requestApi: () => assert.fail('Guest savings called the balance API') },
+    '/api/client': { requestApi: async path => {
+      assert.equal(path, '/api/loyalty/settings');
+      return { cashback_percent: 10 };
+    } },
   } });
   const { SavingsBalanceProvider } = a.load(root + '/hooks/useSavingsBalance.tsx');
   const savings = await a.mount('/screens/SavingsScreen.tsx', undefined, SavingsBalanceProvider);
@@ -311,6 +323,31 @@ test('guest savings shows the cashback rate and opens email sign-in', async () =
     await act(() => signIn.props.onPress());
     assert.deepEqual(a.navigations, [['EmailSignIn']]);
   } finally { await act(() => savings.unmount()); }
+});
+
+test('invite screen displays the server code, copies it and shares the same code in the link', async () => {
+  const copied = [];
+  const summary = { code: 'A1B2C3D4E5F6', saving_friends: 2, received_bonuses: 200,
+    cashback_percent: 10, friend_percent: 10, reward_bonuses: 200, goal_rub: 500 };
+  const a = app({ platform: 'ios', modules: {
+    'expo-clipboard': { setStringAsync: async value => copied.push(value) },
+    '/api/client': { requestApi: async (path, _signal, token) => {
+      if (path === '/api/loyalty/settings') return { cashback_percent: 10 };
+      assert.equal(path, '/api/me/referrals');
+      assert.equal(token, 'local-test');
+      return summary;
+    } },
+  } });
+  const screen = await a.mount('/screens/InviteFriendScreen.tsx', { onBack() {} });
+  try {
+    assert.ok(screen.root.findAllByType('Text').some(text => text.props.children === summary.code));
+    const copy = screen.root.findAllByType('Pressable').find(button =>
+      button.findAllByType('Text').some(text => text.props.children === 'Скопировать'));
+    await act(() => copy.props.onPress());
+    assert.deepEqual(copied, [summary.code]);
+    await act(() => a.node(screen, 'invite-share', 'Pressable').props.onPress());
+    assert.equal(new URL(a.shares[0].url).searchParams.get('code'), summary.code);
+  } finally { await act(() => screen.unmount()); }
 });
 
 test('checkout anchors its header and pay button and shows invalid email beside the field', async () => {

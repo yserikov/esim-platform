@@ -15,7 +15,7 @@ export type RootStackParamList = {
   TariffLink: { esimId: string; tariff?: string };
   RegionLink: { categoryTitle: string; tariff?: string };
   OrderLink: { orderId: string; details?: string };
-  InviteLink: undefined;
+  InviteLink: { code?: string } | undefined;
   Main: NavigatorScreenParams<RootTabParamList> | undefined;
   TripSearch: undefined;
   Help: { installation?: boolean } | undefined;

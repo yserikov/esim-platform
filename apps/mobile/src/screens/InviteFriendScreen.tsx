@@ -1,5 +1,13 @@
 import { Image } from 'expo-image';
-import { Platform } from 'react-native';
+import { Platform, useWindowDimensions } from 'react-native';
+import { useCallback, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import * as Clipboard from 'expo-clipboard';
+import { useProgramSettings } from '../hooks/useProgramSettings';
+import { useAuth } from '../auth/AuthProvider';
+import { requestApi } from '../api/client';
+import type { ReferralSummary } from '../../../../packages/shared/contracts/savings';
+import { FriendCodeSheet } from '../components/FriendCodeSheet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassActionButton } from '../components/GlassActionButton';
@@ -20,7 +28,7 @@ const artwork = {
 };
 const labelWeight = Platform.OS === 'web' ? '500' : '600';
 
-function InviteArtwork() {
+function InviteArtwork({ percent, reward }: { percent: number; reward: number }) {
   return <View style={styles.artwork} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
     <Image source={artwork.connection} style={styles.connection} contentFit="contain" accessible={false} />
     <View style={[styles.avatar, styles.firstAvatar]}>
@@ -31,69 +39,103 @@ function InviteArtwork() {
     </View>
     <View style={[styles.bonus, styles.firstBonus]}>
       <Image source={artwork.bonus} style={styles.bonusImage} accessible={false} />
-      <Text style={styles.bonusText}>−10%</Text>
+      <Text style={styles.bonusText} numberOfLines={1} adjustsFontSizeToFit>+{percent}%</Text>
     </View>
     <View style={[styles.bonus, styles.secondBonus]}>
       <Image source={artwork.bonus} style={styles.bonusImage} accessible={false} />
-      <Text style={styles.bonusText}>+200 бонусов</Text>
+      <Text style={styles.bonusText} numberOfLines={1} adjustsFontSizeToFit>+{reward}</Text>
     </View>
   </View>;
 }
 
-export function InviteFriendScreen({ onBack }: { onBack: () => void }) {
+export function InviteFriendScreen({ onBack, onSignIn, initialCode }: { onBack: () => void; onSignIn?: () => void; initialCode?: string }) {
+  const { accessToken } = useAuth();
+  const [data, setData] = useState<ReferralSummary | null>(null);
+  const [error, setError] = useState('');
+  const [codeOpen, setCodeOpen] = useState(false);
+  useFocusEffect(useCallback(() => {
+    setData(null);
+    setError('');
+    if (!accessToken) return;
+    const controller = new AbortController();
+    void requestApi<ReferralSummary>('/api/me/referrals', controller.signal, accessToken)
+      .then(summary => { if (!controller.signal.aborted) setData(summary); })
+      .catch(failure => { if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'Не удалось загрузить код.'); });
+    return () => controller.abort();
+  }, [accessToken]));
+  const program = useProgramSettings();
+  const reward = data?.reward_bonuses ?? program?.referral_reward ?? 200;
+  const percent = data?.friend_percent ?? program?.friend_percent ?? 10;
+  const goal = data?.goal_rub ?? program?.referral_goal ?? 500;
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const stickerWidth = Math.min(313, width - 2 * Math.max(12, insets.left, insets.right) - 24);
+  const stickerLabel = `${reward} бонусов за друга`;
+  const stickerTextWidth = Math.max(0, stickerWidth - 24);
+  let stickerFontSize = 28 * stickerTextWidth / 289;
+  if (Platform.OS === 'web' && typeof document !== 'undefined') {
+    const context = document.createElement('canvas').getContext('2d');
+    if (context) {
+      context.font = `28px "${fonts.accent}"`;
+      const measuredWidth = context.measureText(stickerLabel).width;
+      const availableWidth = Math.max(0, stickerTextWidth - 2);
+      if (measuredWidth > 0) stickerFontSize = Math.min(28, 28 * availableWidth / measuredWidth);
+    }
+  }
   const top = (Platform.OS === 'web' ? 48 : insets.top) + 8;
 
-  return <ScrollView style={styles.screen} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}
+  return <><ScrollView style={styles.screen} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}
     testID="screen-invite-friend" contentContainerStyle={[styles.content, {
       paddingTop: top, paddingBottom: Math.max(42, insets.bottom + 8),
       paddingHorizontal: Math.max(12, insets.left, insets.right),
     }]}>
     <View style={styles.inset}><GlassActionButton action="back" onPress={onBack} /></View>
-    <View style={styles.heading} accessibilityRole="header" accessibilityLabel="Зовите друзей — по 200 бонусов за друга">
+    <View style={styles.heading} accessibilityRole="header" accessibilityLabel={`Зовите друзей — ${reward} бонусов за друга`}>
       <Text style={styles.title}>Зовите друзей —</Text>
-      <View style={styles.stickerSlot}>
+      <View style={[styles.stickerSlot, { width: stickerWidth }]}>
         <View style={styles.sticker}>
           <Image source={artwork.heading} style={styles.stickerImage} contentFit="fill" accessible={false} />
-          <Text style={[styles.title, styles.stickerText]} numberOfLines={1} adjustsFontSizeToFit>по 200 бонусов за друга</Text>
+          <Text style={[styles.title, styles.stickerText, { fontSize: stickerFontSize }]} numberOfLines={1} adjustsFontSizeToFit>{stickerLabel}</Text>
         </View>
       </View>
     </View>
     <View style={[styles.card, styles.banner]}>
       <Text style={styles.bannerTitle} accessibilityRole="header">Вам и другу</Text>
       <Text style={styles.bannerText}>
-        Другу — скидка 10% на первую eSIM. Вам — 200 бонусов в копилку, когда друг потратит у нас 500 ₽ на eSIM
+        Другу — {percent}% баллами за первую eSIM. Вам — {reward} бонусов в копилку, когда друг потратит у нас {goal} ₽ на eSIM
       </Text>
-      <InviteArtwork />
+      <InviteArtwork percent={percent} reward={reward} />
     </View>
     <View style={[styles.card, styles.codeCard]}>
       <View style={styles.code}>
         <Text style={styles.codeLabel}>Ваш код</Text>
-        <Text style={styles.codeValue}>—</Text>
+        <Text style={styles.codeValue} selectable numberOfLines={1} adjustsFontSizeToFit>{data?.code ?? "—"}</Text>
       </View>
-      <Pressable disabled accessibilityRole="button" accessibilityState={{ disabled: true }}
-        accessibilityHint="Код приглашения пока недоступен" style={styles.copy}>
+      <Pressable disabled={!data} accessibilityRole="button" accessibilityState={{ disabled: !data }}
+        onPress={() => { if (data) void Clipboard.setStringAsync(data.code); }} style={styles.copy}>
         <Text style={styles.copyText}>Скопировать</Text>
       </Pressable>
     </View>
     <View style={styles.stats}>
       <View style={[styles.card, styles.stat]}>
-        <Text style={styles.statValue}>—</Text>
+        <Text style={styles.statValue}>{data?.saving_friends ?? "—"}</Text>
         <Text style={styles.statLabel}>друзей копят</Text>
       </View>
       <View style={[styles.card, styles.stat]}>
-        <Text style={styles.statValue}>—</Text>
+        <Text style={styles.statValue}>{data?.received_bonuses ?? "—"}</Text>
         <Text style={styles.statLabel}>уже получено</Text>
       </View>
     </View>
     <View style={styles.footer}>
-      <Pressable accessibilityRole="button" disabled={!canShareLink()} onPress={() => void shareLink(invitePath, 'ТурСим — пригласить друга')}
+      {error && <Text style={styles.codeLabel}>{error}</Text>}
+      {initialCode && <Pressable onPress={() => accessToken ? setCodeOpen(true) : onSignIn?.()} style={styles.share}><Text style={styles.shareText}>{accessToken ? `Применить код ${initialCode}` : "Войти и применить код"}</Text></Pressable>}
+      <Pressable accessibilityRole="button" disabled={!data || !canShareLink()} onPress={() => { if (data) void shareLink(invitePath + `?code=${encodeURIComponent(data.code)}`, 'ТурСим — пригласить друга'); }}
         accessibilityHint="Общая ссылка на экран приглашения" testID="invite-share" style={styles.share}>
         <Image source={artwork.share} style={styles.shareIcon} contentFit="contain" accessible={false} />
         <Text style={styles.shareText}>Поделиться ссылкой</Text>
       </Pressable>
     </View>
-  </ScrollView>;
+  </ScrollView>{codeOpen && <FriendCodeSheet initialCode={initialCode} onClose={() => setCodeOpen(false)} />}</>;
 }
 
 const styles = StyleSheet.create({
@@ -101,11 +143,11 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, gap: 12 },
   inset: { paddingHorizontal: 12, alignItems: 'flex-start' },
   heading: { paddingHorizontal: 12, paddingTop: 4, paddingBottom: 8, gap: 2 },
-  title: { fontFamily: fonts.display, fontSize: Platform.OS === 'ios' ? 28 : 27, lineHeight: 36, fontWeight: '900', letterSpacing: -0.56, color: colors.text },
-  stickerSlot: { width: 267, maxWidth: '100%', height: 48, justifyContent: 'center' },
+  title: { fontFamily: Platform.OS === 'ios' ? fonts.display : fonts.accent, fontSize: 28, lineHeight: 36, fontWeight: '900', letterSpacing: -0.56, color: colors.text },
+  stickerSlot: { maxWidth: '100%', height: 49.179, justifyContent: 'center' },
   sticker: { height: 41, transform: [{ rotate: '1.5deg' }], justifyContent: 'center' },
-  stickerImage: { position: 'absolute', width: 266, height: 41 },
-  stickerText: { marginHorizontal: 12, fontSize: Platform.OS === 'ios' ? 28 : 25, color: colors.ink },
+  stickerImage: { position: 'absolute', width: '100%', height: 41 },
+  stickerText: { position: 'absolute', left: 12, right: 12, top: 3, fontWeight: Platform.OS === 'ios' ? '900' : 'normal', color: colors.ink },
   card: { borderRadius: 24, cornerSmoothing: 0.6, backgroundColor: colors.surface },
   banner: { minHeight: 248, backgroundColor: colors.tariffAccent, overflow: 'hidden', padding: 18, paddingBottom: 124 },
   bannerTitle: { fontFamily: fonts.accent, fontSize: 34, lineHeight: 42, fontWeight: '900', letterSpacing: -1.02, color: colors.text },
@@ -122,7 +164,7 @@ const styles = StyleSheet.create({
   firstBonus: { left: 31, top: 17.65, transform: [{ rotate: '4deg' }] },
   secondBonus: { right: 38, top: 14.3, transform: [{ rotate: '-4deg' }] },
   bonusImage: { position: 'absolute', width: 62, height: 21 },
-  bonusText: { marginLeft: 7, fontFamily: fonts.display, fontSize: 14, lineHeight: 18, fontWeight: '900', letterSpacing: -0.28, color: colors.ink },
+  bonusText: { marginLeft: 7, marginRight: 7, fontFamily: fonts.display, fontSize: 14, lineHeight: 18, fontWeight: '900', letterSpacing: -0.28, color: colors.ink },
   codeCard: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingLeft: 16, paddingRight: 12 },
   code: { flex: 1, minWidth: 0 },
   codeLabel: { fontSize: 12, lineHeight: 18, color: colors.mutedText },

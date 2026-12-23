@@ -7,7 +7,7 @@ type Route = { name: string; params?: object };
 function pathForShareRoute(route?: Route): string | null {
   const params = route?.params as {
     country?: { id: string }; bundle?: { id: string }; category?: { title: string }; mode?: string;
-    esimId?: string; categoryTitle?: string; orderId?: string; initialTariffId?: string; tariff?: string; details?: string | boolean;
+    esimId?: string; categoryTitle?: string; orderId?: string; code?: string; initialTariffId?: string; tariff?: string; details?: string | boolean;
   } | undefined;
   switch (route?.name) {
     case 'TariffLink': return params?.esimId ? tariffPath(params.esimId, params.tariff) : null;
@@ -18,7 +18,7 @@ function pathForShareRoute(route?: Route): string | null {
     case 'OrderLink':
     case 'OrderStatus': return params?.orderId ? orderPath(params.orderId, params.details === true || params.details === '1') : null;
     case 'Loyalty': return params?.mode === 'invite' ? invitePath : null;
-    case 'InviteLink': return invitePath;
+    case 'InviteLink': return invitePath + (params?.code ? `?code=${encodeURIComponent(params.code)}` : '');
     default: return null;
   }
 }
