@@ -28,7 +28,7 @@ function PromoForm({ current, save, onClose }: { current: string[] | null; save:
     setError(save([code, discountLabel, used, String(form.get('period')).trim() || 'без срока', current?.[4] ?? 'Запланирован',
       first ? 'да' : 'нет', friends ? 'да' : 'нет', String(form.get('per-user') ?? '1')]) ?? '');
   }
-  return <Drawer title={current ? 'Редактировать промокод' : 'Новый промокод'} onClose={onClose}>
+  return <Drawer title={current ? 'Редактировать промокод · демо' : 'Новый промокод · демо'} onClose={onClose}>
     <form className="drawer-form" onSubmit={submit}>
       <div className="form-stack">
         <Input label="Код" name="code" placeholder="NEWYEAR" pattern="[A-Za-z0-9]+" maxLength={24} defaultValue={current?.[0]}
@@ -75,7 +75,7 @@ export function Promos({ data, commit, notify, newPromo }: PageTools & { newProm
     notify('Промокод сохранён в демо');
   }
   return <section className="stack">
-    <PageHeading copy={promos.heading}><Button variant="primary" onClick={() => setEditor({ row: null })}>Создать промокод</Button></PageHeading>
+    <PageHeading copy={[promos.heading[0], promos.heading[1] + ' · Демо: данные не связаны с сервером']}><Button variant="primary" onClick={() => setEditor({ row: null })}>Создать промокод</Button></PageHeading>
     <Chips options={promos.filters} value={view} onChange={setView} label="Статус промокода" />
     <Table {...promos} label="Промокоды" rows={rows}
       cell={(value, column, row) => column === 0 ? <button className="text-button medium" onClick={() => setEditor({ row: [...row] })}>{value}</button> : undefined} />
@@ -101,7 +101,7 @@ function BannerForm({ item, placement, onSave, onClose }: { item: Banner | null;
       tone: input('tone'), enabled,
     });
   }
-  return <Drawer title={item ? 'Редактировать баннер' : 'Новый баннер'} onClose={onClose}>
+  return <Drawer title={item ? 'Редактировать баннер · демо' : 'Новый баннер · демо'} onClose={onClose}>
     <form className="drawer-form" onSubmit={submit}>
       <div className="form-stack">
         <Input label="Заголовок" name="title" defaultValue={item?.title} maxLength={80} required />
@@ -125,7 +125,7 @@ export function Banners({ data, commit, notify }: PageTools) {
   const visible = data.banners.map((banner, index) => ({ banner, index })).filter(({ banner }) => banner.placement === view);
   const item = typeof editing === 'number' ? data.banners[editing] : null;
   return <section className="stack">
-    <PageHeading copy={banners.heading}><Button variant="primary" onClick={() => setEditing('new')}>Новый баннер</Button></PageHeading>
+    <PageHeading copy={[banners.heading[0], banners.heading[1] + ' · Демо: данные не связаны с сервером']}><Button variant="primary" onClick={() => setEditing('new')}>Новый баннер</Button></PageHeading>
     <Chips options={banners.filters} label="Размещение" value={view} onChange={setView} />
     <div className="banner-list">
       {visible.map(({ banner, index }) => <article className="banner-row" key={index}>
@@ -159,7 +159,7 @@ const campaignColumns: Column[] = [
 
 function CampaignForm({ existing, onSave, onClose }: { existing?: Campaign; onSave: (campaign: Campaign) => void; onClose: () => void }) {
   const [text, setText] = useState(existing?.text ?? '');
-  return <Drawer title={existing ? 'Рассылка' : 'Новая рассылка'} onClose={onClose}>
+  return <Drawer title={existing ? 'Рассылка · демо' : 'Новая рассылка · демо'} onClose={onClose}>
     <form className="drawer-form" onSubmit={event => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
@@ -184,7 +184,7 @@ export function Pushes({ data, commit, notify }: PageTools) {
   const [editing, setEditing] = useState<'new' | number | null>(null);
   const campaigns = data.campaigns.map(campaign => [campaign.name, campaign.audience, campaign.when, campaign.status]);
   return <section className="stack">
-    <PageHeading copy={push.heading}><Button variant="primary" onClick={() => setEditing('new')}>Новая рассылка</Button></PageHeading>
+    <PageHeading copy={[push.heading[0], push.heading[1] + ' · Демо: данные примерные, отправка отключена']}><Button variant="primary" onClick={() => setEditing('new')}>Новая рассылка</Button></PageHeading>
     <Chips options={push.filters} label="Тип уведомлений" value={view} onChange={setView} />
     {view === push.filters[0] ? <>
       <Table {...push} label="Автоматические уведомления" cell={(_, col, row, i) => col === push.columns.length - 1

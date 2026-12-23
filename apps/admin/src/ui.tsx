@@ -25,10 +25,10 @@ export function PageHeading({ copy, children }: { copy: readonly string[]; child
 }
 
 type ChoiceProps = { options: readonly string[]; value: string; onChange: (value: string) => void; label: string };
-export function Chips({ options, value, onChange, label, divideAt }: ChoiceProps & { divideAt?: number }) {
+export function Chips({ options, value, onChange, label, divideAt, disabledOptions = [] }: ChoiceProps & { divideAt?: number; disabledOptions?: readonly string[] }) {
   return <div className="chips" role="group" aria-label={label}>{options.map((option, index) => <Fragment key={option}>
     {index === divideAt && <span className="chip-divider" aria-hidden="true" />}
-    <button className="chip" type="button" aria-pressed={option === value} onClick={() => onChange(option)}>{option}</button>
+    <button className="chip" type="button" aria-pressed={option === value} disabled={disabledOptions.includes(option)} title={disabledOptions.includes(option) ? "Данные пока недоступны" : undefined} onClick={() => onChange(option)}>{option}</button>
   </Fragment>)}</div>;
 }
 

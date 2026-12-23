@@ -2,24 +2,28 @@ import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { AdminAccess } from './admin-auth';
-import { LiveCatalog, LiveOrders, LiveOverview, LiveSupport, LiveTariffs, LiveUsers } from './live-pages';
+import { LiveCatalog, LiveOrderDetail, LiveOrders, LiveOverview, LiveSupport, LiveSupportThreads, LiveTariffs, LiveUsers } from './live-pages';
+import { LivePerson } from './person-page';
+import { Promos, Banners, Pushes } from './campaign-pages';
+import { useDemoData } from './data';
+import { LiveSavings, LiveFriends, LiveProgramSettings } from './loyalty-pages';
 import { Empty, Icon, PageHeading } from './ui';
 import './styles.css';
 
 const primary = [
-  ['overview', 'Обзор'], ['users', 'Пользователи'], ['orders', 'Заказы eSIM'], ['rates', 'Страны и тарифы'], ['savings', 'Копилка'],
+  ['overview', 'Обзор'], ['users', 'Пользователи'], ['orders', 'Заказы eSIM'], ['savings', 'Копилка'],
   ['friends', 'Друзья'], ['promos', 'Промокоды'], ['banners', 'Баннеры'], ['push', 'Пуши'],
-  ['settings', 'Настройки программы'],
+  ['settings', 'Настройки программы'], ['rates', 'Страны и тарифы'], ['support', 'Поддержка'],
 ] as const;
 const secondary = [
-  ['support', 'Поддержка'], ['roles', 'Роли и доступ'], ['audit', 'Журнал действий'],
+  ['roles', 'Роли и доступ'], ['audit', 'Журнал действий'],
 ] as const;
 const labels = new Map<string, string>([...primary, ...secondary]);
 
 function route() {
-  const [, page, detail] = (window.location.hash.slice(1) || '/overview').split('/');
-  try { return { page: page || 'overview', detail: detail ? decodeURIComponent(detail) : undefined }; }
-  catch { return { page: 'unknown', detail: undefined }; }
+  const [, page, detail, orderId] = (window.location.hash.slice(1) || '/overview').split('/');
+  try { return { page: page || 'overview', detail: detail ? decodeURIComponent(detail) : undefined, orderId: orderId ? decodeURIComponent(orderId) : undefined }; }
+  catch { return { page: 'unknown', detail: undefined, orderId: undefined }; }
 }
 
 function App({ email, logout }: { email: string; logout: () => Promise<void> }) {
@@ -72,8 +76,8 @@ function App({ email, logout }: { email: string; logout: () => Promise<void> }) 
         </nav>
       </details>
     </aside>
-    <main className="content" key={pageKey + '/' + (location.detail ?? '')}>
-      <Page page={pageKey} detail={location.detail} />
+    <main className="content" key={pageKey + '/' + (location.detail ?? '') + '/' + (location.orderId ?? '')}>
+      <Page page={pageKey} detail={location.detail} orderId={location.orderId} notify={notify} />
     </main>
     {toast && <div className={'toast ' + toast.tone} role={toast.tone === 'error' ? 'alert' : 'status'}>
       <Icon name={toast.tone === 'error' ? 'alert' : 'check'} />{toast.message}
@@ -81,12 +85,16 @@ function App({ email, logout }: { email: string; logout: () => Promise<void> }) 
   </div>;
 }
 
-function Page({ page, detail }: { page: string; detail?: string }) {
+function Page({ page, detail, orderId, notify }: { page: string; detail?: string; orderId?: string; notify: (message: string) => void }) {
   switch (page) {
     case 'overview': return <LiveOverview />;
-    case 'users': return <LiveUsers section="users" />;
-    case 'orders': return detail ? <LiveOrders user={detail} /> : <LiveUsers section="orders" />;
-    case 'support': return detail ? <LiveSupport user={detail} /> : <LiveUsers section="support" />;
+    case 'users': return detail ? <LivePerson user={detail} /> : <LiveUsers section="users" />;
+    case 'orders': return detail && orderId ? <LiveOrderDetail user={detail} orderId={orderId} /> : <LiveOrders user={detail} />;
+    case 'savings': return <LiveSavings user={detail} />;
+    case 'friends': return <LiveFriends />;
+    case 'settings': return <LiveProgramSettings />;
+    case 'promos': case 'banners': case 'push': return <CampaignPreview page={page} notify={notify} newPromo={detail === 'new'} />;
+    case 'support': return detail ? <LiveSupport user={detail} /> : <LiveSupportThreads />;
     case 'rates': return detail ? <LiveTariffs esim={detail} /> : <LiveCatalog />;
     default: {
       const title = labels.get(page);
@@ -95,6 +103,12 @@ function Page({ page, detail }: { page: string; detail?: string }) {
       </div></div> : <Empty title="Страница не найдена"><a className="button" href="#/overview">На обзор</a></Empty>;
     }
   }
+}
+
+function CampaignPreview({ page, notify, newPromo }: { page: 'promos' | 'banners' | 'push'; notify: (message: string) => void; newPromo: boolean }) {
+  const [data, commit] = useDemoData('Демо');
+  const tools = { data, commit, notify };
+  return <>{page === 'promos' ? <Promos {...tools} newPromo={newPromo} /> : page === 'banners' ? <Banners {...tools} /> : <Pushes {...tools} />}</>;
 }
 
 const root = document.getElementById('root');

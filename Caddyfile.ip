@@ -10,5 +10,13 @@ https://{$TURSIM_PUBLIC_IP}:8443 {
 		}
 	}
 
-	reverse_proxy 127.0.0.1:8000
+	redir /admin /admin/ 308
+	handle_path /admin/* {
+		root * /srv/tursim-admin
+		header X-Robots-Tag noindex
+		file_server
+	}
+	handle {
+		reverse_proxy 127.0.0.1:8000
+	}
 }

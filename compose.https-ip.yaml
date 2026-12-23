@@ -11,6 +11,12 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - type: bind
+        source: ./apps/admin/dist
+        target: /srv/tursim-admin
+        read_only: true
+        bind:
+          create_host_path: true
       - caddy_data:/data
       - caddy_config:/config
     restart: unless-stopped
