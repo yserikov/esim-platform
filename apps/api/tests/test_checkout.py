@@ -31,6 +31,7 @@ class Provider:
         self.mismatch = False
         self.create_amount = None
         self.conflict = False
+        self.list_page_size = None
         self.qr_body = b'\x89PNG\r\n\x1a\n' + b'test-image'
 
     def item(self):
@@ -109,6 +110,11 @@ class Provider:
                 if record['owner'] == external:
                     value = self.order(order_id)['data']
                     items.append({k: v for k, v in value.items() if k not in {'payment', 'provision', 'items'}})
+            if self.list_page_size is not None:
+                offset = int(request.url.params.get('cursor', '0'))
+                end = offset + self.list_page_size
+                return httpx.Response(200, json={'data': items[offset:end], 'meta': {
+                    'has_more': end < len(items), 'next_cursor': str(end) if end < len(items) else None}})
             return httpx.Response(200, json={'data': items, 'meta': {'has_more': False}})
         if path.startswith('/v1/sdk/orders/'):
             order_id = path.rsplit('/', 1)[-1]
@@ -150,6 +156,128 @@ def quote(client, headers):
 
 def create(client, headers, quote_id):
     return client.post('/api/orders', json={'quote_id': quote_id}, headers=headers)
+
+
+@pytest.mark.parametrize('checkout_env', ['2026-01-01T00:00:00Z'], indirect=True)
+def test_admin_orders_aggregate_accounts_and_paginated_provider_data(checkout_env):
+    client, provider, outbox, now, settings = checkout_env
+    buyer, buyer_id = login(checkout_env)
+    _, other_id = login(checkout_env, 'other@example.com')
+    created = create(client, buyer, quote(client, buyer)['quote_id']).json()['data']['id']
+    created_at = datetime.fromtimestamp(now[0], timezone.utc).isoformat()
+    provision = {'state': 'delivered', 'iccid': '89882110000001234567', 'activation_code': 'private-activation', 'matching_id': 'private-matching-id', 'qr_code_url': 'https://example.com/private-qr.png'}
+    provider.orders[created].update(state='delivered', payment_state='captured', esim_status='installed', created_at=created_at, provision=provision)
+    assert client.get(f'/api/orders/{created}', headers=buyer).status_code == 200
+    other_orders = {}
+    for status, payment, state in [('active', 'captured', 'delivered'), ('expired', 'captured', 'delivered'),
+                                   (None, 'refunded', 'cancelled'), (None, 'failed', 'cancelled')]:
+        order_id = str(uuid4())
+        provider.orders[order_id] = dict(owner=f'tursim-user:{other_id}', amount=900, state=state,
+                                         payment_state=payment, esim_status=status, created_at=created_at)
+        if payment == 'refunded':
+            provider.orders[order_id]['provision'] = {**provision, 'iccid': '89882110000001234568'}
+        other_orders[order_id] = (status, payment)
+    provider.list_page_size = 1
+    assert client.get('/api/admin/orders', headers=buyer).status_code == 401
+    settings.admin_emails = {'admin@example.com'}
+    settings.admin_origins = ['http://testserver']
+    settings.admin_customer_data_enabled = True
+    origin = {'Origin': 'http://testserver'}
+    challenge = client.post('/api/admin/auth/email/send-code', json={'email': 'admin@example.com'}, headers=origin)
+    assert challenge.status_code == 200
+    assert client.post('/api/admin/auth/email/verify', headers=origin, json={
+        'challenge_id': challenge.json()['challenge_id'], 'code': outbox[-1][1]}).status_code == 200
+    directory = client.get('/api/admin/users?all_users=true').json()
+    assert {item['id'] for item in directory['data']} == {buyer_id, other_id}
+    assert all(item['last_login_at'] for item in directory['data'])
+    assert directory['has_more'] is False
+    response = client.get('/api/admin/orders')
+    assert response.status_code == 200, response.text
+    assert response.headers['Cache-Control'] == 'no-store'
+    rows = {order['id']: order for order in response.json()['data']}
+    assert len(rows) == 5
+    assert rows[created]['user']['id'] == buyer_id
+    assert rows[created]['status'] == 'not_activated'
+    assert rows[created]['iccid'] == provision['iccid']
+    assert next(row for row in rows.values() if row['status'] == 'refunded')['iccid'] == '89882110000001234568'
+    assert next(row for row in rows.values() if row['status'] == 'cancelled')['iccid'] is None
+    assert 'private-activation' not in response.text and 'private-matching-id' not in response.text and 'private-qr' not in response.text
+    assert rows[created]['cashback_state'] == 'settled'
+    assert rows[created]['cashback_kopecks'] == 11690
+    assert {rows[order_id]['status'] for order_id in other_orders} == {'active', 'finished', 'refunded', 'cancelled'}
+    assert all(rows[order_id]['cashback_kopecks'] is None for order_id in other_orders)
+    assert client.get('/api/admin/orders', params={'user_id': buyer_id}).json()['data'] == [rows[created]]
+    detail = client.get(f'/api/admin/users/{buyer_id}/orders/{created}')
+    assert detail.json() == rows[created]
+    assert 'provision' not in detail.json() and 'payment' not in detail.json()
+    assert client.get(f'/api/admin/users/{other_id}/orders/{created}').status_code == 404
+
+
+@pytest.mark.parametrize('checkout_env', ['2026-01-01T00:00:00Z'], indirect=True)
+def test_admin_program_referral_bonus_manual_ledger_and_support(checkout_env):
+    client, provider, outbox, now, settings = checkout_env
+    inviter, inviter_id = login(checkout_env, 'inviter@example.com')
+    friend, friend_id = login(checkout_env, 'friend@example.com')
+    # Codes must already exist before either user opens the invitation screen.
+    with client.app.state.orders.store.db() as conn:
+        codes = dict(conn.execute('SELECT user_id, code FROM referral_codes').fetchall())
+    assert codes[inviter_id] != codes[friend_id]
+    now[0] += 60
+    inviter, same_id = login(checkout_env, 'inviter@example.com')
+    assert same_id == inviter_id
+    settings.admin_emails = {'admin@example.com'}
+    settings.admin_origins = ['http://testserver']
+    settings.admin_customer_data_enabled = True
+    assert client.get('/api/admin/savings', headers=friend).status_code == 401
+    origin = {'Origin': 'http://testserver'}
+    challenge = client.post('/api/admin/auth/email/send-code', json={'email': 'admin@example.com'}, headers=origin).json()
+    assert client.post('/api/admin/auth/email/verify', headers=origin, json={'challenge_id': challenge['challenge_id'], 'code': outbox[-1][1]}).status_code == 200
+    program = client.get('/api/admin/program-settings').json()
+    assert program['cashback_percent'] == 10
+    program.update(cashback_percent=15, friend_percent=20)
+    assert client.put('/api/admin/program-settings', headers=origin, json=program).status_code == 200
+    assert client.get('/api/loyalty/settings').json() == program
+    code = codes[inviter_id]
+    assert client.post('/api/me/referrals', headers=inviter, json={'code': code}).status_code == 422
+    for _ in range(2):
+        response = client.post('/api/me/referrals', headers=friend, json={'code': code})
+        assert response.status_code == 200, response.text
+        assert response.json()['referral']['state'] == 'discount_pending'
+    summary = client.get('/api/me/referrals', headers=inviter).json()
+    assert summary['code'] == code and summary['saving_friends'] == 1 and summary['received_bonuses'] == 0
+    provider.amount = 600
+    order_id = create(client, friend, quote(client, friend)['quote_id']).json()['data']['id']
+    provider.orders[order_id].update(state='paid', payment_state='captured', created_at=datetime.fromtimestamp(now[0], timezone.utc).isoformat())
+    for _ in range(2):
+        assert client.get(f'/api/orders/{order_id}', headers=friend).status_code == 200
+    assert client.get('/api/me/savings', headers=friend).json()['available_bonuses'] == 210
+    assert client.get('/api/me/savings', headers=inviter).json()['available_bonuses'] == 200
+    summary = client.get('/api/me/referrals', headers=inviter).json()
+    assert summary['saving_friends'] == 0 and summary['received_bonuses'] == 200
+    assert client.get('/api/admin/friends').json()['data'][0]['status'] == 'settled'
+    adjustment = {'id': str(uuid4()), 'user_id': inviter_id, 'amount_kopecks': 2500, 'reason': 'Ручное начисление'}
+    for _ in range(2):
+        assert client.post('/api/admin/savings/adjust', headers=origin, json=adjustment).status_code == 200
+    assert client.get('/api/me/savings', headers=inviter).json()['available_bonuses'] == 225
+    assert client.post('/api/admin/savings/adjust', headers=origin, json={**adjustment, 'id': str(uuid4()), 'amount_kopecks': -999999}).status_code == 409
+    assert client.post('/api/admin/savings/adjust', headers=origin, json={**adjustment, 'id': str(uuid4()), 'amount_kopecks': -500}).status_code == 200
+    provider.orders[order_id].update(state='cancelled', payment_state='refunded')
+    assert client.get(f'/api/orders/{order_id}', headers=friend).status_code == 200
+    assert client.get('/api/me/savings', headers=friend).json()['available_bonuses'] == 0
+    assert client.get('/api/me/savings', headers=inviter).json()['available_bonuses'] == 20
+    assert client.get('/api/admin/savings').json()['balances'][inviter_id] == 2000
+    assert client.post('/api/support/messages', headers=friend, json={'text': 'Помогите'}).status_code == 201
+    reply = client.post(f'/api/admin/users/{friend_id}/support', headers=origin, json={'text': 'Здравствуйте! Поможем.'})
+    assert reply.status_code == 201, reply.text
+    messages = client.get('/api/support/messages', headers=friend).json()
+    assert messages['operator_connected'] is True
+    assert messages['messages'][-1]['text'] == 'Здравствуйте! Поможем.'
+    assert client.get(f'/api/admin/users/{friend_id}/support').json()['data'][-1]['sender'] == 'operator'
+    threads = client.get('/api/admin/support').json()['data']
+    assert threads[0]['user']['id'] == friend_id and threads[0]['unread_count'] == 1
+    customer_message = messages['messages'][0]['id']
+    assert client.post(f'/api/admin/users/{friend_id}/support/read', headers=origin, json={'message_ids': [customer_message]}).status_code == 204
+    assert client.get('/api/admin/support').json()['data'][0]['unread_count'] == 0
 
 
 def test_guest_preview_is_read_only_catalog_price(checkout_env):

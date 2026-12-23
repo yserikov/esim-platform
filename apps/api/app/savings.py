@@ -7,11 +7,15 @@ from pydantic import AwareDatetime, BaseModel, NonNegativeInt
 
 from app.order_models import OrderData
 from app.order_store import OrderStore
+from app.loyalty import observe_referral, settings, referral_spent, ProgramSettings
 
 
 class SavingsReferral(BaseModel):
     state: Literal["discount_pending", "discount_used"]
     spent_rub: NonNegativeInt
+    goal_rub: int | None = None
+    reward_bonuses: int | None = None
+    friend_percent: int | None = None
 
 
 class SavingsHistoryEntry(BaseModel):
@@ -33,6 +37,7 @@ class SavingsBalance(BaseModel):
     pending_bonuses: float | None = None
     referral: SavingsReferral | None = None
     history: list[SavingsHistoryEntry] | None = None
+    program: ProgramSettings | None = None
 
 
 class CashbackStore:
@@ -84,18 +89,14 @@ class CashbackStore:
                 next_check = None
                 events.append(("cancelled", previous.get("pending", 0)))
             elif order.payment.state == "captured":
-                # The SDK reports major units. Ten hundredths of a bonus accrue
-                # per ruble paid. Preserve amounts already recorded at the old rate.
+                # The SDK reports major units. Preserve amounts already recorded at the old rate.
                 amount = previous.get("pending")
                 if amount is None:
-                    amount = int((Decimal(str(order.payment.amount_minor)) * 10).quantize(
+                    amount = int((Decimal(str(order.payment.amount_minor)) * settings(conn).cashback_percent).quantize(
                         Decimal("1"), rounding=ROUND_HALF_UP
                     ))
-                if amount == 0:
-                    next_check = None
-                else:
-                    events.append(("settled", amount))
-                    next_check = now + 86400
+                events.append(("settled", amount))
+                next_check = now + 86400
             elif order.state == "failed" and order.payment.state == "failed" and "pending" not in previous:
                 next_check = None
 
@@ -108,6 +109,8 @@ class CashbackStore:
                 INSERT INTO savings_cashback_entries VALUES (?, ?, ?, ?)
                 ON CONFLICT(order_id, kind) DO NOTHING
             """, [(order_id, kind, amount, observed_at) for kind, amount in events])
+            if order.created_at >= self.start_at:
+                observe_referral(conn, order, now)
             conn.commit()
 
     def balance(self, user_id: str) -> SavingsBalance:
@@ -123,6 +126,11 @@ class CashbackStore:
                 )
                 ORDER BY e.occurred_at DESC, e.order_id, e.kind
             """, (user_id,)).fetchall()
+            adjustments = conn.execute('SELECT * FROM loyalty_adjustments WHERE user_id=? ORDER BY occurred_at DESC', (user_id,)).fetchall()
+            program = settings(conn)
+            link = conn.execute('SELECT * FROM loyalty_referrals WHERE friend_id=?', (user_id,)).fetchone()
+            referral = SavingsReferral(state='discount_used' if link['first_order_id'] else 'discount_pending',
+                spent_rub=referral_spent(conn, user_id)//100, goal_rub=link['goal'], reward_bonuses=link['reward'], friend_percent=link['friend_percent']) if link else None
         available = pending = 0
         history = []
         for row in rows:
@@ -133,13 +141,20 @@ class CashbackStore:
             else:
                 amount = -amount if kind == "refunded" else amount
                 available += amount
-            if len(history) < 50:
-                history.append(SavingsHistoryEntry(
+            history.append(SavingsHistoryEntry(
                     id=f'{row["order_id"]}:{kind}',
                     title="Списание бонусов при возврате" if kind == "refunded" else "Бонусы за покупку eSIM",
                     amount_rub=amount / 100, amount_kopecks=amount, amount_bonuses=amount / 100,
                     occurred_at=row["occurred_at"], pending=kind == "pending",
                 ))
+        for row in adjustments:
+            amount = row['amount_kopecks']
+            available += amount
+            history.append(SavingsHistoryEntry(id=row['id'], title=row['reason'], amount_rub=amount/100,
+                amount_kopecks=amount, amount_bonuses=amount/100, occurred_at=row['occurred_at'], pending=False))
+        available = max(0, available)
+        history.sort(key=lambda item: (item.occurred_at, item.id), reverse=True)
         return SavingsBalance(amount_rub=available / 100, pending_amount_rub=pending / 100,
                               available_kopecks=available, pending_kopecks=pending,
-                              available_bonuses=available / 100, pending_bonuses=pending / 100, history=history)
+                              available_bonuses=available / 100, pending_bonuses=pending / 100, history=history[:50],
+                              referral=referral, program=program)

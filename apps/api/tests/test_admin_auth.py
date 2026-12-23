@@ -15,7 +15,7 @@ ADMIN_AUTH = "/api/admin/auth"
 @pytest.fixture
 def admin_env(tmp_path):
     settings = Settings(
-        _env_file=None, auth_database_path=tmp_path / "auth.sqlite3",
+        _env_file=None, auth_database_path=tmp_path / "auth.sqlite3", orders_database_path=tmp_path / "orders.sqlite3",
         auth_otp_secret="test-secret-not-for-real-use-" * 2,
         smtp_username="sender@example.com", smtp_password="smtp-test-password", mail_from="sender@example.com",
         admin_emails={ADMIN}, admin_origins=[ORIGIN["Origin"]], auth_cookie_secure=True,
@@ -96,4 +96,4 @@ def test_admin_customer_views_require_session_and_explicit_source(admin_env):
     assert response.status_code == 200
     assert response.json() == {"data": [], "has_more": False}
     assert response.headers["Cache-Control"] == "no-store"
-    assert client.get("/api/admin/overview").json() == {"users": 0, "support_threads": 0}
+    assert client.get("/api/admin/overview").json() == {"users": 0, "support_threads": 0, "support_waiting": 0, "support_waiting_hour": 0}

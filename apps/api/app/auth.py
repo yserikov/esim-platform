@@ -381,6 +381,14 @@ def verify_code(body: VerifyCodeRequest, request: Request, response: Response):
     check_origin(request, required=body.client == "web")
     service = request.app.state.auth
     result = service.verify_code(str(body.challenge_id), body.code, request.client.host if request.client else "unknown")
+    # The account is committed before the code is created in the orders database.
+    # A temporary orders database failure must not invalidate a successful OTP.
+    from app.loyalty import ensure_referral_code
+    try:
+        ensure_referral_code(request.app.state.orders.store, str(result[0].user.id))
+    except (sqlite3.Error, OSError):
+        logger.exception("Could not provision referral code during sign-in")
+        # The referral summary endpoint repairs a missing code on the next visit.
     return session_response(result, response, body.client, service.settings)
 
 

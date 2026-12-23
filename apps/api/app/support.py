@@ -199,7 +199,8 @@ def messages(request: Request, response: Response, credentials: HTTPAuthorizatio
         user = service.account_row(conn, token)
         history = read_history(conn, user['id'])
     response.headers['Cache-Control'] = 'no-store'
-    return SupportResponse(messages=history, operator_connected=operator_enabled(service))
+    return SupportResponse(messages=history, operator_connected=operator_enabled(service) or (
+        service.settings.admin_customer_data_enabled and bool(service.settings.admin_emails)))
 
 
 @router.post('/api/support/messages', response_model=SupportMessage, status_code=201)

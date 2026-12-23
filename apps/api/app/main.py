@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 
 from app.admin_auth import router as admin_auth_router
 from app.admin_data import router as admin_data_router
+from app.admin_loyalty import router as admin_loyalty_router
 from app.coverage import router as coverage_router
 from app.support import router as support_router
 from app.auth import AuthError, AuthService, router as auth_router
@@ -66,6 +67,7 @@ def create_app(
     application.include_router(auth_router)
     application.include_router(admin_auth_router)
     application.include_router(admin_data_router)
+    application.include_router(admin_loyalty_router)
     application.include_router(support_router)
     application.include_router(coverage_router)
     application.include_router(checkout_router)
@@ -90,6 +92,8 @@ def create_app(
     async def validation_error_handler(request: Request, error: RequestValidationError):
         if request.url.path.startswith(("/api/checkout/", "/api/orders")):
             return JSONResponse(status_code=422, content={"error": {"code": "invalid_checkout_request", "message": "Проверьте данные заказа."}}, headers={"Cache-Control": "no-store"})
+        if request.url.path.startswith("/api/admin/users/") and "/support" in request.url.path:
+            return JSONResponse(status_code=422, content={"error": {"code": "invalid_support_message", "message": "Введите сообщение до 2000 символов или прикрепите допустимое изображение."}}, headers={"Cache-Control": "no-store"})
         if request.url.path.startswith(("/api/auth/", "/api/admin/auth/", "/api/me/profile", "/api/me/coverage-subscriptions", "/api/support/")):
             # Default validation details echo request input, including verification codes.
             return JSONResponse(status_code=422, content={"error": {"code": "invalid_auth_request", "message": "Проверьте введённые данные."}}, headers={"Cache-Control": "no-store"})

@@ -127,6 +127,57 @@ def test_chat_images_and_read_receipts_in_both_directions(auth_env):
         assert db.execute('SELECT COUNT(*) FROM support_message_images').fetchone()[0] == 0
 
 
+def test_admin_chat_receives_and_sends_images(auth_env):
+    client, settings, _, outbox, _ = auth_env
+    settings.admin_emails = {'admin@example.com'}
+    settings.admin_origins = ['http://testserver']
+    settings.admin_customer_data_enabled = True
+    customer = login(client, outbox).json()
+    customer_headers = {'Authorization': 'Bearer ' + customer['access_token']}
+    user_id = customer['user']['id']
+    path = '/api/support/messages'
+    admin_path = f'/api/admin/users/{user_id}/support'
+    image = BytesIO()
+    Image.new('RGB', (32, 24), '#4d5cff').save(image, 'PNG')
+    encoded = b64encode(image.getvalue()).decode()
+    sent = client.post(path, headers=customer_headers, json={'image_base64': encoded}).json()
+    admin_image = f"{admin_path}/{sent['id']}/image"
+    assert client.get(admin_image, headers=customer_headers).status_code == 401
+    origin = {'Origin': 'http://testserver'}
+    challenge = client.post('/api/admin/auth/email/send-code', headers=origin, json={'email': 'admin@example.com'}).json()
+    assert client.post('/api/admin/auth/email/verify', headers=origin, json={
+        'challenge_id': challenge['challenge_id'], 'code': outbox[-1][1],
+    }).status_code == 200
+    assert client.get('/api/admin/overview').json()['support_waiting'] == 1
+    history = client.get(admin_path).json()['data']
+    assert history[0]['image'] == {'mime_type': 'image/png', 'width': 32, 'height': 24}
+    response = client.get(admin_image)
+    assert response.content == image.getvalue()
+    assert response.headers['Content-Type'] == 'image/png'
+    assert response.headers['Cache-Control'] == 'private, no-store'
+    assert client.post(admin_path, headers=origin, json={'image_base64': 'YWJjZA=='}).status_code == 422
+    assert client.post(admin_path, headers=origin, json={'text': ' '}).status_code == 422
+    oversize = client.post(admin_path, headers={**origin, 'Content-Type': 'application/json'},
+                           content=iter([b' ' * 1_000_000] * 6))
+    assert oversize.status_code == 413
+    reply = client.post(admin_path, headers=origin, json={'image_base64': encoded})
+    assert reply.status_code == 201, reply.text
+    assert reply.json()['sender'] == 'operator'
+    assert reply.json()['text'] == ''
+    assert client.get('/api/admin/overview').json()['support_waiting'] == 0
+    history = client.get(path, headers=customer_headers).json()['messages']
+    assert history[-1]['id'] == reply.json()['id']
+    assert history[-1]['image'] == sent['image']
+    assert client.get(f"{path}/{reply.json()['id']}/image", headers=customer_headers).content == image.getvalue()
+    challenge = send(client, 'other-admin-chat@example.com')
+    other = client.post('/api/auth/email/verify', json={
+        'challenge_id': challenge['challenge_id'], 'code': outbox[-1][1], 'client': 'native',
+    }).json()
+    other_headers = {'Authorization': 'Bearer ' + other['access_token']}
+    assert client.get(f"{path}/{reply.json()['id']}/image", headers=other_headers).status_code == 404
+    assert client.get(f"/api/admin/users/{other['user']['id']}/support/{sent['id']}/image").status_code == 404
+
+
 def test_notification_preferences_defaults_updates_and_account_isolation(auth_env):
     client, _, _, outbox, _ = auth_env
     session = login(client, outbox).json()

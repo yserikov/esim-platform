@@ -15,7 +15,7 @@ from pydantic import ValidationError
 from app.auth import AuthError
 from app.config import Settings
 from app.models import CatalogEsim, CatalogTariff
-from app.order_models import CheckoutSummary, OrderEnvelope, OrdersEnvelope, ProviderSummaryEnvelope
+from app.order_models import CheckoutSummary, OrderEnvelope, OrderProvision, OrdersEnvelope, ProviderSummaryEnvelope
 from app.order_store import OrderStore
 from app.provider import CatalogError
 from app.savings import CashbackStore
@@ -163,7 +163,7 @@ class OrdersService:
             pass
         return None
 
-    def normalize(self, raw, user_id, order_id):
+    def normalize(self, raw, user_id, order_id, *, admin_view=False):
         try:
             order = OrderEnvelope.model_validate(raw).data
             if str(order.id) != str(order_id):
@@ -178,7 +178,11 @@ class OrdersService:
             order.payment.url = self.payment_url(order.payment.url) if order.state == "pending_payment" and order.payment.state == "pending" else None
             if order.payment.expires_at and order.payment.expires_at.timestamp() <= self.clock():
                 order.payment.url = None
-            if order.state != "delivered" or order.payment.state != "captured":
+            if admin_view:
+                # ICCID is needed to identify the eSIM for refunds, even when
+                # installation credentials must no longer be shown to customers.
+                order.provision = OrderProvision(state=order.provision.state, iccid=order.provision.iccid) if order.provision else None
+            elif order.state != "delivered" or order.payment.state != "captured":
                 order.provision = None
             elif order.provision:
                 qr = urlsplit(order.provision.qr_code_url)
@@ -190,6 +194,13 @@ class OrdersService:
 
     async def get(self, user_id, order_id):
         self.store.require_owner(str(order_id), str(user_id))
+        order = await self.read_provider_order(user_id, order_id)
+        if self.cashback is not None:
+            self.cashback.observe(order, int(self.clock()))
+        return order
+
+    async def read_provider_order(self, user_id, order_id, *, admin_view=False):
+        """Read an order with the account-scoped SDK token, without ledger writes."""
         response = await self.sdk(user_id, "GET", f"/v1/sdk/orders/{order_id}")
         if response.status_code != 200:
             self.failure(response)
@@ -197,10 +208,7 @@ class OrdersService:
             raw = response.json()
         except ValueError:
             raise AuthError(502, "invalid_order_response", "Не удалось проверить данные заказа.") from None
-        order = self.normalize(raw, user_id, order_id)
-        if self.cashback is not None:
-            self.cashback.observe(order, int(self.clock()))
-        return order
+        return self.normalize(raw, user_id, order_id, admin_view=admin_view)
 
     async def reconcile_cashback(self, auth):
         while True:

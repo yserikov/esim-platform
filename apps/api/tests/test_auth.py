@@ -18,7 +18,7 @@ NATIVE_REFRESH = {"X-Tursim-Refresh-Mode": "confirm"}
 def auth_env(tmp_path):
     now = [1_800_000_000]
     outbox = []
-    settings = Settings(_env_file=None, auth_database_path=tmp_path / "auth.sqlite3", auth_otp_secret="test-secret-not-for-real-use-" * 2, smtp_username="sender@example.com", smtp_password="smtp-test-password", mail_from="ТурСим <sender@example.com>")
+    settings = Settings(_env_file=None, auth_database_path=tmp_path / "auth.sqlite3", orders_database_path=tmp_path / "orders.sqlite3", auth_otp_secret="test-secret-not-for-real-use-" * 2, smtp_username="sender@example.com", smtp_password="smtp-test-password", mail_from="ТурСим <sender@example.com>")
     def mailer(email, code):
         outbox.append((email, code))
     app = create_app(settings, auth_mailer=mailer, auth_clock=lambda: now[0])

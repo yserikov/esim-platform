@@ -40,6 +40,30 @@ CREATE TABLE IF NOT EXISTS savings_cashback_entries (
   occurred_at TEXT NOT NULL,
   PRIMARY KEY (order_id, kind)
 );
+CREATE TABLE IF NOT EXISTS loyalty_settings (
+  id INTEGER PRIMARY KEY CHECK(id=1), cashback_percent INTEGER NOT NULL,
+  friend_percent INTEGER NOT NULL, referral_reward INTEGER NOT NULL,
+  referral_goal INTEGER NOT NULL, referral_months INTEGER NOT NULL, review_limit INTEGER NOT NULL
+);
+INSERT OR IGNORE INTO loyalty_settings VALUES (1,10,10,200,500,12,30);
+CREATE TABLE IF NOT EXISTS loyalty_adjustments (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, amount_kopecks INTEGER NOT NULL,
+  reason TEXT NOT NULL, occurred_at TEXT NOT NULL, actor TEXT, order_id TEXT
+);
+CREATE INDEX IF NOT EXISTS loyalty_adjustments_user ON loyalty_adjustments(user_id);
+CREATE TABLE IF NOT EXISTS referral_codes (
+  user_id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE
+);
+CREATE TABLE IF NOT EXISTS loyalty_referrals (
+  friend_id TEXT PRIMARY KEY, inviter_id TEXT NOT NULL, created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL, friend_percent INTEGER NOT NULL, reward INTEGER NOT NULL,
+  goal INTEGER NOT NULL, review_required INTEGER NOT NULL, first_order_id TEXT,
+  reward_active INTEGER NOT NULL DEFAULT 0, reward_version INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS referral_payments (
+  order_id TEXT PRIMARY KEY, friend_id TEXT NOT NULL, amount_kopecks INTEGER NOT NULL,
+  refunded INTEGER NOT NULL DEFAULT 0
+);
 """
 
 

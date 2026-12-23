@@ -8,7 +8,11 @@ export interface SavingsBalance {
   referral?: {
     state: 'discount_pending' | 'discount_used';
     spent_rub: number;
+    goal_rub?: number;
+    reward_bonuses?: number;
+    friend_percent?: number;
   };
+  program?: import('./admin-data').ProgramSettings;
   history?: Array<{
     id: string;
     title: string;
@@ -18,4 +22,14 @@ export interface SavingsBalance {
     occurred_at: string;
     pending?: boolean;
   }>;
+}
+
+export interface ReferralSummary {
+  code: string;
+  saving_friends: number;
+  received_bonuses: number;
+  cashback_percent: number;
+  friend_percent: number;
+  reward_bonuses: number;
+  goal_rub: number;
 }

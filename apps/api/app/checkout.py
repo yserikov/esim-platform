@@ -7,6 +7,8 @@ from app.auth import AuthError, bearer, bearer_scheme, check_origin
 from app.auth_models import AuthErrorResponse
 from app.order_models import CheckoutOrderRequest, CheckoutSelection, CheckoutSummary, CheckoutSummaryResponse, OrderEnvelope, OrdersEnvelope
 from app.savings import SavingsBalance
+from app.loyalty import ProgramSettings, ReferralCodeRequest, apply_referral, get_code, settings
+from pydantic import BaseModel
 
 router = APIRouter(tags=["checkout"], responses={status: {"model": AuthErrorResponse} for status in (401, 403, 404, 409, 422, 429, 502, 503, 504)})
 
@@ -17,6 +19,69 @@ def user(request):
     if not token:
         raise AuthError(401, "session_expired", "Для оформления войдите по почте.")
     return request.app.state.auth.me(token)
+
+
+class ReferralSummary(BaseModel):
+    code: str
+    saving_friends: int
+    received_bonuses: float
+    cashback_percent: int
+    friend_percent: int
+    reward_bonuses: int
+    goal_rub: int
+
+
+@router.get("/api/loyalty/settings", response_model=ProgramSettings)
+def public_program_settings(request: Request, response: Response):
+    response.headers['Cache-Control'] = 'no-store'
+    with request.app.state.orders.store.db() as conn:
+        return settings(conn)
+
+
+@router.get("/api/me/referrals", response_model=ReferralSummary)
+def referral_summary(request: Request, response: Response, credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme)):
+    account = user(request)
+    service = request.app.state.orders
+    if not service.cashback:
+        raise AuthError(503, 'savings_unavailable', 'Программа бонусов пока недоступна.')
+    with service.store.db() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        code = get_code(conn, str(account.id))
+        program = settings(conn)
+        saving = conn.execute('SELECT COUNT(*) FROM loyalty_referrals WHERE inviter_id=? AND reward_active=0 AND expires_at>?',
+                              (str(account.id), int(service.clock()))).fetchone()[0]
+        received = conn.execute("SELECT COALESCE(SUM(amount_kopecks),0) FROM loyalty_adjustments WHERE user_id=? AND id LIKE 'referral:%'",
+                                (str(account.id),)).fetchone()[0]
+        conn.commit()
+    response.headers['Cache-Control'] = 'no-store'
+    return ReferralSummary(code=code, saving_friends=saving, received_bonuses=received/100,
+        cashback_percent=program.cashback_percent, friend_percent=program.friend_percent,
+        reward_bonuses=program.referral_reward, goal_rub=program.referral_goal)
+
+
+@router.post("/api/me/referrals", response_model=SavingsBalance, response_model_exclude_none=True)
+async def apply_friend_code(body: ReferralCodeRequest, request: Request, response: Response,
+                            credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme)):
+    account = user(request)
+    service = request.app.state.orders
+    if not service.cashback:
+        raise AuthError(503, 'savings_unavailable', 'Программа бонусов пока недоступна.')
+    user_id = str(account.id)
+    with service.store.db() as conn:
+        existing = conn.execute('SELECT 1 FROM loyalty_referrals WHERE friend_id=?', (user_id,)).fetchone()
+        inviter = conn.execute('SELECT user_id FROM referral_codes WHERE code=?', (body.code.strip().upper(),)).fetchone()
+    if not existing:
+        if not inviter or not request.app.state.auth.account_exists(inviter['user_id']):
+            raise AuthError(422, 'referral_invalid', 'Код друга недействителен.')
+        page = await service.list(account.id, record_ownership=False, limit=1)
+        if page.data or page.meta.has_more:
+            raise AuthError(409, 'referral_too_late', 'Код можно применить только до первой покупки.')
+    with service.store.db() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        apply_referral(conn, user_id, body.code, int(service.clock()))
+        conn.commit()
+    response.headers['Cache-Control'] = 'no-store'
+    return service.cashback.balance(user_id)
 
 
 @router.get("/api/me/savings", response_model=SavingsBalance, response_model_exclude_none=True, summary="Доступный баланс копилки")
