@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { banners, promos, push } from './design-data';
-import { rubles, type Banner, type Campaign } from './data';
+import { promos, push } from './design-data';
+import { rubles, type Campaign } from './data';
 import type { PageTools } from './core-pages';
 import { Badge, Button, Chips, Drawer, Empty, Field, Input, Notice, PageHeading, Segmented, Switch, Table, type Column } from './ui';
 
@@ -82,73 +82,6 @@ export function Promos({ data, commit, notify, newPromo }: PageTools & { newProm
     {editor && <PromoForm key={editor.row?.[0] ?? 'new'} current={editor.row} save={save} onClose={() => {
       setEditor(null);
       if (newPromo) window.location.hash = '/promos';
-    }} />}
-  </section>;
-}
-
-function BannerForm({ item, placement, onSave, onClose }: { item: Banner | null; placement: string; onSave: (item: Banner) => void; onClose: () => void }) {
-  const [selected, setSelected] = useState(item?.placement ?? placement);
-  const [enabled, setEnabled] = useState(item?.enabled ?? true);
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    const input = (name: string) => String(fields.get(name) ?? '').trim();
-    if (!input('title')) return;
-    onSave({
-      title: input('title'), caption: input('caption'), placement: selected,
-      timing: input('timing') || selected + ', без срока', audience: input('audience') || 'всем',
-      status: enabled ? (item?.status === 'Запланирован' ? item.status : 'Показывается') : 'Выключен',
-      tone: input('tone'), enabled,
-    });
-  }
-  return <Drawer title={item ? 'Редактировать баннер · демо' : 'Новый баннер · демо'} onClose={onClose}>
-    <form className="drawer-form" onSubmit={submit}>
-      <div className="form-stack">
-        <Input label="Заголовок" name="title" defaultValue={item?.title} maxLength={80} required />
-        <Input label="Подпись" name="caption" defaultValue={item?.caption} maxLength={100} />
-        <Field label="Размещение"><select value={selected} onChange={event => setSelected(event.target.value)}>{banners.filters.map(option => <option key={option}>{option}</option>)}</select></Field>
-        <Input label="Период показа" name="timing" defaultValue={item?.timing} placeholder="25 дек — 10 янв" />
-        <Input label="Кому показывать" name="audience" defaultValue={item?.audience} placeholder="всем" />
-        <Field label="Цвет карточки"><select name="tone" defaultValue={item?.tone === 'expired' ? '' : item?.tone ?? 'blue'}>
-          <option value="blue">Акцентный</option><option value="lime">Лаймовый</option><option value="">Нейтральный</option>
-        </select></Field>
-        <SwitchField label="Показывать баннер" hint="Баннер доступен выбранной аудитории" checked={enabled} onChange={setEnabled} />
-      </div>
-      <FormActions onClose={onClose} action="Сохранить" />
-    </form>
-  </Drawer>;
-}
-
-export function Banners({ data, commit, notify }: PageTools) {
-  const [view, setView] = useState(banners.filters[0]);
-  const [editing, setEditing] = useState<number | 'new' | null>(null);
-  const visible = data.banners.map((banner, index) => ({ banner, index })).filter(({ banner }) => banner.placement === view);
-  const item = typeof editing === 'number' ? data.banners[editing] : null;
-  return <section className="stack">
-    <PageHeading copy={[banners.heading[0], banners.heading[1] + ' · Демо: данные не связаны с сервером']}><Button variant="primary" onClick={() => setEditing('new')}>Новый баннер</Button></PageHeading>
-    <Chips options={banners.filters} label="Размещение" value={view} onChange={setView} />
-    <div className="banner-list">
-      {visible.map(({ banner, index }) => <article className="banner-row" key={index}>
-        <button className={`banner-preview ${banner.tone}`} onClick={() => setEditing(index)} title="Редактировать баннер">
-          <b>{banner.title}</b><small>{banner.caption}</small>
-        </button>
-        <div className="banner-copy"><h3>{banner.title}</h3><p>{banner.timing}</p><p>Кому: {banner.audience}</p></div>
-        <Badge label={banner.status} />
-        <Switch label={banner.title} checked={banner.enabled} onChange={enabled => commit('Изменён показ баннера', banner.title, previous => ({
-          ...previous, banners: previous.banners.map((entry, i) => i === index ? {
-            ...entry, enabled, status: enabled ? 'Показывается' : 'Выключен',
-          } : entry),
-        }))} />
-      </article>)}
-      {!visible.length && <div className="card"><Empty title="Здесь пока нет баннеров" description="Добавьте карточку для этого размещения." /></div>}
-    </div>
-    {editing !== null && <BannerForm item={item} placement={view} onClose={() => setEditing(null)} onSave={updated => {
-      commit(item ? 'Изменён баннер' : 'Создан баннер', updated.title, previous => ({
-        ...previous, banners: editing === 'new' ? [...previous.banners, updated] : previous.banners.map((entry, i) => i === editing ? updated : entry),
-      }));
-      setView(updated.placement);
-      setEditing(null);
-      notify('Баннер сохранён в демо');
     }} />}
   </section>;
 }

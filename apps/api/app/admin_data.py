@@ -13,10 +13,10 @@ from app.auth import AuthError, SESSION_TTL
 from app.auth_models import AuthErrorResponse
 from app.models import CatalogCategoriesResponse, CatalogTariffsResponse
 from app.order_models import OrderData, OrderEsim, OrderTariff, OrdersEnvelope
-from app.support import BoundedSupportRoute, SupportMessage, SupportMessageRequest, SupportReadRequest, decode_image, mark_read, read_history, read_image, require_account, save_message
+from app.support import BoundedImageRoute, SupportMessage, SupportMessageRequest, SupportReadRequest, decode_image, mark_read, read_history, read_image, require_account, save_message
 
 router = APIRouter(
-    prefix="/api/admin", tags=["admin-data"], dependencies=[Depends(require_admin)], route_class=BoundedSupportRoute,
+    prefix="/api/admin", tags=["admin-data"], dependencies=[Depends(require_admin)], route_class=BoundedImageRoute,
     responses={status: {"model": AuthErrorResponse} for status in (401, 403, 404, 502, 503, 504)},
 )
 

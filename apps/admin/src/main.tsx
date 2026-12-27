@@ -4,7 +4,8 @@ import { createRoot } from 'react-dom/client';
 import { AdminAccess } from './admin-auth';
 import { LiveCatalog, LiveOrderDetail, LiveOrders, LiveOverview, LiveSupport, LiveSupportThreads, LiveTariffs, LiveUsers } from './live-pages';
 import { LivePerson } from './person-page';
-import { Promos, Banners, Pushes } from './campaign-pages';
+import { Promos, Pushes } from './campaign-pages';
+import { Banners } from './banners-page';
 import { useDemoData } from './data';
 import { LiveSavings, LiveFriends, LiveProgramSettings } from './loyalty-pages';
 import { Empty, Icon, PageHeading } from './ui';
@@ -93,7 +94,8 @@ function Page({ page, detail, orderId, notify }: { page: string; detail?: string
     case 'savings': return <LiveSavings user={detail} />;
     case 'friends': return <LiveFriends />;
     case 'settings': return <LiveProgramSettings />;
-    case 'promos': case 'banners': case 'push': return <CampaignPreview page={page} notify={notify} newPromo={detail === 'new'} />;
+    case 'banners': return <Banners notify={notify} />;
+    case 'promos': case 'push': return <CampaignPreview page={page} notify={notify} newPromo={detail === 'new'} />;
     case 'support': return detail ? <LiveSupport user={detail} /> : <LiveSupportThreads />;
     case 'rates': return detail ? <LiveTariffs esim={detail} /> : <LiveCatalog />;
     default: {
@@ -105,10 +107,10 @@ function Page({ page, detail, orderId, notify }: { page: string; detail?: string
   }
 }
 
-function CampaignPreview({ page, notify, newPromo }: { page: 'promos' | 'banners' | 'push'; notify: (message: string) => void; newPromo: boolean }) {
+function CampaignPreview({ page, notify, newPromo }: { page: 'promos' | 'push'; notify: (message: string) => void; newPromo: boolean }) {
   const [data, commit] = useDemoData('Демо');
   const tools = { data, commit, notify };
-  return <>{page === 'promos' ? <Promos {...tools} newPromo={newPromo} /> : page === 'banners' ? <Banners {...tools} /> : <Pushes {...tools} />}</>;
+  return page === 'promos' ? <Promos {...tools} newPromo={newPromo} /> : <Pushes {...tools} />;
 }
 
 const root = document.getElementById('root');

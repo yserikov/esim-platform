@@ -23,7 +23,7 @@ MAX_IMAGE_BASE64 = ((MAX_IMAGE_BYTES + 2) // 3) * 4
 IMAGE_TYPES = {'JPEG': 'image/jpeg', 'PNG': 'image/png', 'WEBP': 'image/webp'}
 
 
-class BoundedSupportRoute(APIRoute):
+class BoundedImageRoute(APIRoute):
     def get_route_handler(self):
         handler = super().get_route_handler()
 
@@ -88,7 +88,7 @@ class SupportResponse(BaseModel):
     operator_connected: bool = False
 
 
-router = APIRouter(tags=['support'], route_class=BoundedSupportRoute)
+router = APIRouter(tags=['support'], route_class=BoundedImageRoute)
 
 
 def operator_enabled(service):

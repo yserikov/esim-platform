@@ -104,6 +104,15 @@ CREATE TABLE IF NOT EXISTS auth_pending_refresh (
 CREATE TABLE IF NOT EXISTS admin_sessions (
     token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, expires_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS home_banners (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL, caption TEXT NOT NULL, tone TEXT NOT NULL, target_url TEXT,
+    placement TEXT NOT NULL DEFAULT 'top' CHECK (placement IN ('top', 'below_savings')),
+    height INTEGER CHECK (height BETWEEN 80 AND 480),
+    position INTEGER NOT NULL, enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+    starts_at REAL, ends_at REAL, created_at REAL NOT NULL,
+    image_id TEXT, image_type TEXT, image_content BLOB
+);
 PRAGMA user_version = 1;
 """
 
@@ -135,6 +144,12 @@ class AuthService:
                     columns = {row[1] for row in conn.execute("PRAGMA table_info(auth_challenges)")}
                     if "purpose" not in columns:
                         conn.execute("ALTER TABLE auth_challenges ADD COLUMN purpose TEXT NOT NULL DEFAULT 'user'")
+                    columns = {row[1] for row in conn.execute("PRAGMA table_info(home_banners)")}
+                    if "placement" not in columns:
+                        conn.execute("""ALTER TABLE home_banners ADD COLUMN placement TEXT NOT NULL DEFAULT 'top'
+                            CHECK (placement IN ('top', 'below_savings'))""")
+                    if "height" not in columns:
+                        conn.execute("ALTER TABLE home_banners ADD COLUMN height INTEGER CHECK (height BETWEEN 80 AND 480)")
                 self._initialized = True
         conn = sqlite3.connect(path, timeout=10, isolation_level=None)
         conn.row_factory = sqlite3.Row

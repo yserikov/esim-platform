@@ -29,15 +29,24 @@ class ApiRequestError extends Error {
   }
 }
 
-async function mount(state, requestTariffs) {
+async function mount(state, requestTariffs, requestBanners = async () => ({ data: [] })) {
   const navigations = [];
+  const openedLinks = [];
+  const appStateListeners = new Set();
   let retries = 0;
   const cache = new Map();
   const host = type => props => React.createElement(type, {
     ...props, style: typeof props.style === 'function' ? props.style({ pressed: false }) : props.style,
   }, props.children);
   const mocks = {
-    'react-native': { Platform: { OS: 'web' }, useWindowDimensions: () => ({ width: 375, height: 812 }) },
+    'react-native': {
+      Platform: { OS: 'web' }, useWindowDimensions: () => ({ width: 375, height: 812 }),
+      Linking: { openURL: async url => { openedLinks.push(url); } },
+      AppState: { currentState: 'active', addEventListener: (_, listener) => {
+        appStateListeners.add(listener);
+        return { remove: () => appStateListeners.delete(listener) };
+      } },
+    },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ left: 0, right: 0, top: 48, bottom: 34 }) },
     '@react-navigation/native': {
       useNavigation: () => ({ navigate: (...args) => navigations.push(args) }),
@@ -51,9 +60,9 @@ async function mount(state, requestTariffs) {
     '/components/Skeleton': { SkeletonBlock: 'SkeletonBlock', SkeletonGroup: 'SkeletonGroup' },
     '/hooks/useCatalogCategories': { useCatalogCategories: () => ({ state, reload: () => { retries++; } }) },
     '/service/connectivity': { useOnline: () => true },
+    '/api/client': { ApiRequestError, requestApi: requestBanners, getApiBaseUrl: () => 'https://api.example.test' },
     ...(requestTariffs ? {
       '/api/catalog': { getCatalogTariffs: requestTariffs },
-      '/api/client': { ApiRequestError },
     } : {
       '/hooks/useCatalogTariffs': { useCatalogTariffs: id => ({ state: { status: 'ready', data: { esim: { id }, tariffs: [{ price_amount_minor: 701, price_currency: 'RUB', data_amount: { amount: 2, unit: 'GB' }, is_unlimited: false }] } } }) },
     }),
@@ -79,8 +88,87 @@ async function mount(state, requestTariffs) {
   let renderer;
   await act(async () => { renderer = TestRenderer.create(React.createElement(HomeScreen)); });
   const node = id => renderer.root.findAll(n => typeof n.type === 'string' && n.props.testID === id)[0];
-  return { renderer, node, navigations, retries: () => retries, press: id => act(() => node(id).props.onPress()) };
+  return { renderer, node, navigations, openedLinks, retries: () => retries, press: id => act(() => node(id).props.onPress()),
+    foreground: () => act(() => { for (const listener of appStateListeners) listener('active'); }) };
 }
+
+test('home loads published promotions independently and removes them on refresh', async () => {
+  const image = '/api/home/banners/sale/image/version';
+  const link = 'https://example.com/sale';
+  let published = [
+    { id: 'invalid', title: 'Сломанный баннер', tone: 'blue', target_url: { url: link } },
+    { id: 'sale', title: 'Скидка на поездку', caption: 'До конца недели', tone: 'blue', target_url: link, image_path: image },
+  ];
+  const app = await mount({ status: 'loading' }, undefined, async path => {
+    assert.equal(path, '/api/home/banners');
+    return { data: published };
+  });
+  try {
+    assert.ok(app.node('home-promotions'));
+    assert.equal(app.node('home-promotion-invalid'), undefined);
+    assert.ok(app.node('home-destination'));
+    const banner = app.node('home-promotion-sale');
+    const artwork = banner.findByType('Image');
+    assert.equal(artwork.props.source.uri, 'https://api.example.test' + image);
+    assert.ok(banner.findAllByType('Text').some(text => text.props.children === 'Скидка на поездку'));
+    await app.press('home-promotion-sale');
+    assert.deepEqual(app.openedLinks, [link]);
+    await act(() => artwork.props.onDisplay());
+    assert.ok(!banner.findAllByType('Text').some(text => text.props.children === 'Скидка на поездку'));
+    await act(() => artwork.props.onError());
+    assert.ok(banner.findAllByType('Text').some(text => text.props.children === 'Скидка на поездку'));
+    published = [];
+    await app.foreground();
+    assert.equal(app.node('home-promotions'), undefined);
+  } finally { await act(() => app.renderer.unmount()); }
+});
+
+test('home places banners at the top or immediately below savings using one request', async () => {
+  const content = { title: 'Промо', caption: '', tone: 'blue', target_url: null, image_path: null };
+  let published = [
+    { ...content, id: 'upper', placement: 'top' },
+    { ...content, id: 'lower', placement: 'below_savings' },
+  ];
+  let requests = 0;
+  const app = await mount({ status: 'ready', categories: regions }, undefined, async () => {
+    requests++;
+    return { data: published };
+  });
+  try {
+    assert.equal(requests, 1);
+    assert.ok(app.node('home-promotions').findAllByProps({ testID: 'home-promotion-upper' }).length);
+    assert.ok(app.node('home-promotions-below-savings').findAllByProps({ testID: 'home-promotion-lower' }).length);
+    const ids = app.node('home-scroll').findAll(node => typeof node.type === 'string').map(node => node.props.testID);
+    assert.ok(ids.indexOf('home-destination') < ids.indexOf('home-promotion-upper'));
+    assert.ok(ids.indexOf('home-promotion-upper') < ids.indexOf('home-savings-banner'));
+    assert.ok(ids.indexOf('home-savings-banner') < ids.indexOf('home-promotion-lower'));
+    published = [{ ...content, id: 'upper', placement: 'below_savings' }, published[1]];
+    await app.foreground();
+    assert.equal(app.node('home-promotions'), undefined);
+    assert.ok(app.node('home-promotions-below-savings').findAllByProps({ testID: 'home-promotion-upper' }).length);
+  } finally { await act(() => app.renderer.unmount()); }
+});
+
+test('home updates banner height without changing placement or the image fallback', async () => {
+  const content = { id: 'sized', title: 'Промо', caption: 'Подпись', tone: 'blue', target_url: null,
+    placement: 'below_savings', image_path: '/api/home/banners/sized/image/version' };
+  let published = { ...content, height: 240 };
+  const app = await mount({ status: 'ready', categories: regions }, undefined, async () => ({ data: [published] }));
+  try {
+    const card = () => app.node('home-promotion-sized');
+    const style = () => Object.assign({}, ...card().props.style.filter(Boolean));
+    assert.ok(app.node('home-promotions-below-savings'));
+    assert.equal(style().height, 240);
+    assert.equal(style().aspectRatio, undefined);
+    await act(() => card().findByType('Image').props.onError());
+    assert.equal(style().height, 240);
+    assert.ok(card().findAllByType('Text').some(text => text.props.children === content.title));
+    published = { ...content, height: null };
+    await app.foreground();
+    assert.equal(style().height, undefined);
+    assert.equal(style().minHeight, 116);
+  } finally { await act(() => app.renderer.unmount()); }
+});
 
 test('home opens the search, real world/region/country tariffs and savings; prices come from tariffs', async () => {
   const app = await mount({ status: 'ready', categories: [...regions, { title: 'Мир', esims: [bundle] }] });

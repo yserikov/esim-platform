@@ -165,9 +165,14 @@ input::placeholder, textarea::placeholder { color: var(--tertiary); opacity: 1; 
 .banner-preview b { font-size: 15px; line-height: 19px; }
 .banner-preview.blue { background: var(--accent); }
 .banner-preview.lime { color: var(--sidebar); background: var(--lime); }
-.banner-preview.expired { color: var(--muted); }
-.banner-copy { flex: 1; display: grid; gap: 6px; }
+.banner-copy { flex: 1; min-width: 0; display: grid; gap: 6px; overflow-wrap: anywhere; }
 .banner-copy p { font-size: 13px; color: var(--muted); }
+.banner-preview.with-image { min-height: 0; aspect-ratio: 351 / 168; padding: 0; overflow: hidden; }
+.banner-preview.with-image img, .banner-image-editor img { width: 100%; object-fit: cover; display: block; }
+.banner-preview.with-image img { height: 100%; }
+.banner-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+.banner-image-editor { display: grid; justify-items: start; gap: 8px; }
+.banner-image-editor img { max-width: 351px; aspect-ratio: 351 / 168; border-radius: 12px; }
 .settings-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 16px; }
 .setting-rule { display: grid; grid-template-columns: 28px 1fr; gap: 12px; }
 .setting-rule > span { display: grid; place-items: center; color: var(--lime); background: var(--surface-2); border-radius: 50%; width: 28px; height: 28px; }

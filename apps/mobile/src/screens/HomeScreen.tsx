@@ -14,6 +14,7 @@ import { ServiceState } from '../components/ServiceState';
 import { SkeletonBlock, SkeletonGroup } from '../components/Skeleton';
 import { useOnline } from '../service/connectivity';
 import { HomeDesignLabel } from '../components/HomeDesignLabel';
+import { HomePromotions, useHomePromotions } from '../components/HomePromotions';
 import { homeDesignAssets as assets, homeDestinations, homeRegions } from '../home/designAssets';
 import { homeLabels } from '../home/textAssets';
 import { getPricePerGigabyte } from '../home/recommendation';
@@ -60,6 +61,7 @@ function PopularCountry({ destination, country, loading, onPress }: {
 export function HomeScreen() {
   const navigation = useNavigation<Navigation>();
   const online = useOnline();
+  const promotions = useHomePromotions(online);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const catalog = useCatalogCategories();
@@ -107,6 +109,8 @@ export function HomeScreen() {
           <Image source={assets.search} style={styles.searchIcon} contentFit="contain" accessible={false} />
           <HomeDesignLabel artwork={homeLabels['search-placeholder']} style={{ flex: 1, width: 0 }} />
         </Pressable>
+
+        <HomePromotions banners={promotions} placement="top" />
 
         <View style={styles.regionTiles} testID="home-region-tiles">
           <Pressable style={({ pressed }) => [styles.world, pressed && styles.pressed]} onPress={openWorld}
@@ -156,6 +160,8 @@ export function HomeScreen() {
           <Image source={assets.savingsBanner} style={styles.savingsIllustration} contentFit="cover" accessible={false} />
         </View>
       </Pressable>
+
+      <HomePromotions banners={promotions} placement="below_savings" />
 
       {online && catalog.state.status === 'error' && <Pressable onPress={catalog.reload} accessibilityRole="button" testID="home-catalog-retry" style={styles.error}>
         <Text style={styles.errorText}>{catalog.state.message}</Text><Text style={styles.retry}>Повторить</Text>

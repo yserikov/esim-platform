@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 from app.admin_auth import router as admin_auth_router
 from app.admin_data import router as admin_data_router
 from app.admin_loyalty import router as admin_loyalty_router
+from app.banners import admin_router as admin_banners_router, public_router as home_banners_router
 from app.coverage import router as coverage_router
 from app.support import router as support_router
 from app.auth import AuthError, AuthService, router as auth_router
@@ -68,6 +69,8 @@ def create_app(
     application.include_router(admin_auth_router)
     application.include_router(admin_data_router)
     application.include_router(admin_loyalty_router)
+    application.include_router(admin_banners_router)
+    application.include_router(home_banners_router)
     application.include_router(support_router)
     application.include_router(coverage_router)
     application.include_router(checkout_router)
@@ -90,6 +93,8 @@ def create_app(
 
     @application.exception_handler(RequestValidationError)
     async def validation_error_handler(request: Request, error: RequestValidationError):
+        if request.url.path.startswith("/api/admin/banners"):
+            return JSONResponse(status_code=422, content={"error": {"code": "invalid_banner", "message": "Проверьте поля баннера, HTTPS-ссылку и период показа."}}, headers={"Cache-Control": "no-store"})
         if request.url.path.startswith(("/api/checkout/", "/api/orders")):
             return JSONResponse(status_code=422, content={"error": {"code": "invalid_checkout_request", "message": "Проверьте данные заказа."}}, headers={"Cache-Control": "no-store"})
         if request.url.path.startswith("/api/admin/users/") and "/support" in request.url.path:

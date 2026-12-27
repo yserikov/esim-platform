@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
-import { banners, orders, promos, savings } from './design-data';
+import { orders, promos, savings } from './design-data';
 
-export type Banner = { title: string; caption: string; placement: string; timing: string; audience: string; status: string; tone: string; enabled: boolean };
 export type Campaign = { name: string; text: string; audience: string; when: string; status: string };
 export type Ticket = { id: string; user: string; subject: string; order: string; status: string; messages: { side: 'customer' | 'operator'; text: string; time: string }[] };
 export type AdminData = {
-  promos: string[][]; savings: string[][]; orders: string[][]; banners: Banner[]; autoPush: boolean[];
+  promos: string[][]; savings: string[][]; orders: string[][]; autoPush: boolean[];
   settings: Record<string, string>; campaigns: Campaign[]; tickets: Ticket[];
   rates: string[][]; roles: { name: string; email: string; role: string; permissions: string[] }[];
   audit: string[][];
@@ -30,10 +29,6 @@ export { permissions };
 
 const seed: AdminData = {
   promos: promos.rows, savings: savings.rows, orders: orders.rows,
-  banners: banners.banners.map(([title, caption, , timing, audience, status], index) => ({
-    title, caption, placement: 'Главная', timing, audience: audience.replace('Кому: ', ''),
-    status, tone: ['blue', 'lime', '', 'expired'][index], enabled: index < 3,
-  })),
   autoPush: [true, true, true, true, true, false],
   settings: Object.fromEntries(settingsFields.flat().map(field => [field.key, field.initial])),
   campaigns: [
