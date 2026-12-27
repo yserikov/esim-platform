@@ -13,6 +13,7 @@ import httpx
 from pydantic import ValidationError
 
 from app.auth import AuthError
+from app.catalog import is_excluded_country
 from app.config import Settings
 from app.models import CatalogEsim, CatalogTariff
 from app.order_models import CheckoutSummary, OrderEnvelope, OrderProvision, OrdersEnvelope, ProviderSummaryEnvelope
@@ -112,6 +113,8 @@ class OrdersService:
                 raise ValueError("Mismatched checkout selection")
             if decimal(result.total_amount_minor) != decimal(item.price_amount_minor):
                 raise ValueError("Mismatched single-item total")
+            if is_excluded_country(item.esim.country):
+                raise AuthError(409, "tariff_unavailable", "Этот тариф больше недоступен. Выберите другой.")
             unlimited = item.data_amount.amount == 0 and any(marker in item.display_name.casefold() for marker in ("unlimited", "безлимит"))
             tariff = CatalogTariff(**item.model_dump(exclude={"esim", "id"}), id=str(item.id), is_unlimited=unlimited)
             country = CatalogEsim(id=item.esim.id, country_iso2=item.esim.country, display_name=item.esim.name,
@@ -142,6 +145,8 @@ class OrdersService:
             result = CheckoutSummary.model_validate(json.loads(unresolved["snapshot"]))
             if result.country.id != str(esim_id):
                 raise AuthError(409, "order_in_progress", "Сначала проверьте предыдущий заказ.")
+            if is_excluded_country(result.country.country_iso2):
+                raise AuthError(409, "tariff_unavailable", "Этот тариф больше недоступен. Выберите другой.")
             result.quote_id = UUID(unresolved["id"])
             result.expires_at = datetime.fromtimestamp(unresolved["expires_at"], timezone.utc)
             result.existing_order_id = UUID(unresolved["provider_order_id"]) if unresolved["provider_order_id"] else None
@@ -235,11 +240,14 @@ class OrdersService:
         previous = self.store.attempt(quote_id, user_id)
         if previous and previous["provider_order_id"]:
             return await self.get(user_id, previous["provider_order_id"])
+        snapshot = json.loads(quote["snapshot"])
+        if is_excluded_country(snapshot["country"].get("country_iso2")):
+            raise AuthError(409, "tariff_unavailable", "Этот тариф больше недоступен. Выберите другой.")
         if previous is None:
             if quote["expires_at"] <= int(self.clock()):
                 raise AuthError(409, "quote_expired", "Обновите стоимость заказа и подтвердите её ещё раз.")
             current = await self.provider_summary(user_id, quote["esim_id"], quote["tariff_id"])
-            if self.fingerprint(self.snapshot(current)) != self.fingerprint(json.loads(quote["snapshot"])):
+            if self.fingerprint(self.snapshot(current)) != self.fingerprint(snapshot):
                 raise AuthError(409, "price_changed", "Стоимость или параметры тарифа изменились. Проверьте новый расчёт.")
         payload = {"ids": [quote["tariff_id"]]}
         if self.settings.esim_payment_return_url:

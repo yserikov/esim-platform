@@ -231,26 +231,18 @@ test('one country ranks suitable traffic, retries without losing answers and sho
   } finally { await app.close(); }
 });
 
-test('Russia can be added by country name and opens the tariff found in the catalog', async () => {
+test('Russia stays out of destination results before and after the provider lists it', async () => {
   const russia = { ...esim('RU', 'Россия'), id: 'russia-catalog-id' };
-  const packageRu = tariff('russia-week', 5, 7, 390);
-  const app = await mount({ [russia.id]: ready(packageRu) });
+  const app = await mount();
   try {
     await app.query('Россия');
-    assert.equal(app.node('trip-country-RU').props.disabled, true);
-    await app.updateCatalog({ status: 'ready', categories: [...categories, { title: 'СНГ', esims: [russia] }] });
-    await app.query('Москва');
     assert.equal(app.node('trip-country-RU'), undefined);
-    await app.query('Россия');
-    assert.equal(app.node('trip-country-RU').props.disabled, false);
-    await app.press('trip-country-RU');
-    assert.ok(app.node('trip-remove-RU'));
-    await app.press('trip-next');
-    await app.press('trip-duration-week');
-    await app.press('trip-usage-essential');
-    assert.deepEqual(app.requests(), [russia.id]);
-    await app.press('trip-offer-russia-week');
-    assert.deepEqual(app.navigations.at(-1), ['CountryTariffs', { country: russia, initialTariffId: packageRu.id, recommendedTariffId: packageRu.id }]);
+    await app.updateCatalog({ status: 'ready', categories: [...categories, { title: 'СНГ', esims: [russia] }] });
+    for (const query of ['Россия', 'Russia', 'RU']) {
+      await app.query(query);
+      assert.equal(app.node('trip-country-RU'), undefined);
+    }
+    assert.deepEqual(app.requests(), []);
   } finally { await app.close(); }
 });
 

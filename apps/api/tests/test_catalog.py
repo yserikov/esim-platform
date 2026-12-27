@@ -488,6 +488,33 @@ def test_unknown_destination_returns_sanitized_not_found():
     assert TOKEN not in response.text
 
 
+def test_russia_is_removed_from_every_category_and_direct_tariff_lookup():
+    other = PAYLOAD["data"][0]["items"][0]
+    russia = {"id": "c1ff32e6-d278-429d-983b-7dc7f19802e5", "name": "Россия", "country": "ru"}
+    bundle = {"id": "world", "name": "Весь мир", "country": "XG"}
+    categories = {"data": [
+        {"title": "Популярное", "items": [russia, other]},
+        {"title": "Весь мир", "items": [bundle, russia]},
+        {"title": "СНГ", "items": [russia]},
+    ]}
+
+    def read(request):
+        body = categories if request.url.path == "/v1/sdk/esims" else {"data": {"esim": russia, "tariffs": []}}
+        return httpx.Response(200, json=body)
+
+    with TestClient(make_app(read)) as client:
+        catalog = client.get("/api/catalog/categories")
+        tariffs = client.get(f"/api/catalog/esims/{russia['id']}/tariffs")
+
+    assert catalog.status_code == 200
+    assert {group["title"]: [item["id"] for item in group["esims"]] for group in catalog.json()["data"]} == {
+        "Популярное": [other["id"]],
+        "Весь мир": [bundle["id"]],
+    }
+    assert tariffs.status_code == 404
+    assert tariffs.json()["error"]["code"] == "tariffs_not_found"
+
+
 def test_invalid_destination_id_never_contacts_provider():
     def fail(request):
         pytest.fail('Invalid destination must not reach the provider')

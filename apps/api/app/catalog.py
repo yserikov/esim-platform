@@ -10,6 +10,10 @@ from app.provider import CatalogError, provider_request, require_provider_succes
 from app.sdk import CatalogTokenManager
 
 
+def is_excluded_country(country: str | None) -> bool:
+    return (country or "").strip().upper() == "RU"
+
+
 # Verified against GET /v1/sdk/esims on 15 October 2026.
 class SDKCatalogItem(BaseModel):
     id: str = Field(min_length=1)
@@ -93,28 +97,25 @@ class CatalogService:
         except (ValueError, ValidationError) as error:
             raise CatalogError(502, "invalid_catalog_response", "Не удалось обработать каталог. Попробуйте позже.") from error
 
-        return CatalogCategoriesResponse(
-            data=[
-                CatalogCategory(
-                    title=group.title,
-                    esims=[
-                        CatalogEsim(
-                            id=item.id,
-                            country_iso2=item.country,
-                            display_name=item.name,
-                            image_url=item.image_url,
-                            network=item.network,
-                            photo_url=item.photo_url,
-                            min_price_amount=item.min_price_amount,
-                            min_price_currency=item.min_price_currency,
-                        )
-                        for item in group.items
-                    ],
+        categories = []
+        for group in catalog.data:
+            esims = [
+                CatalogEsim(
+                    id=item.id,
+                    country_iso2=item.country,
+                    display_name=item.name,
+                    image_url=item.image_url,
+                    network=item.network,
+                    photo_url=item.photo_url,
+                    min_price_amount=item.min_price_amount,
+                    min_price_currency=item.min_price_currency,
                 )
-                for group in catalog.data
-            ],
-            meta=catalog.meta,
-        )
+                for item in group.items
+                if not is_excluded_country(item.country)
+            ]
+            if esims or not group.items:
+                categories.append(CatalogCategory(title=group.title, esims=esims))
+        return CatalogCategoriesResponse(data=categories, meta=catalog.meta)
 
     async def get_tariffs(self, esim_id: str) -> CatalogTariffsResponse:
         response = await self._get_sdk(f"/v1/sdk/esims/{esim_id}/tariffs")
@@ -127,6 +128,8 @@ class CatalogService:
                 raise ValueError("Mismatched destination")
         except (ValueError, ValidationError) as error:
             raise CatalogError(502, "invalid_tariffs_response", "Не удалось обработать тарифы. Попробуйте позже.") from error
+        if is_excluded_country(data.esim.country):
+            raise CatalogError(404, "tariffs_not_found", "Направление не найдено. Вернитесь к списку стран.")
 
         return CatalogTariffsResponse(data=CatalogTariffsData(
             esim=CatalogEsim(

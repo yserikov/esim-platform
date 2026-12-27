@@ -44,13 +44,16 @@ test('sixth selection is refused, removal at the limit works', () => {
  const five=[it,fr,es,de,be]; assert.equal(toggleTripCountry(five,th).length,5);
  assert.equal(toggleTripCountry(five,it).length,4);
 });
-test('Russia participates in the itinerary when available and unsupported countries are ignored', () => {
- const russia = esim('RU');
+test('Russia is excluded from search and itinerary even when present in the catalog', () => {
+ const russia = esim('RU', 100, 'Россия');
  const unavailable = { ...esim('KP'), id: 'unavailable:KP' };
  const result = planTrip([it, fr, russia, unavailable], [...categories, { title: 'СНГ', esims: [russia] }]);
- assert.equal(result.primary.esim.id, 'XG');
- assert.deepEqual(result.primary.countries, [it, fr, russia]);
- assert.deepEqual(result.ignored, [unavailable]);
+ assert.equal(result.primary.esim.id, 'XE');
+ assert.deepEqual(result.primary.countries, [it, fr]);
+ assert.deepEqual(result.ignored, [russia, unavailable]);
+ assert.deepEqual(toggleTripCountry([it], russia), [it]);
+ assert.ok(!searchableCountries([russia]).some(country => country.country_iso2 === 'RU'));
+ assert.deepEqual(searchCountries([russia], 'Россия'), []);
 });
 const supported=[esim('TR',100,'Турция'),esim('GB',100,'Великобритания'),esim('AE',100,'ОАЭ'),esim('TH',100,'Таиланд')];
 for (const [query, code] of [['турц','TR'],['турцыя','TR'],['Туриця','TR'],['Англия','GB'],['Эмираты','AE'],['Пхукет','TH'],['nehwbz','TR'],['Turkey','TR'],['UAE','AE'],['Thailand','TH']]) {

@@ -1,4 +1,5 @@
 import asyncio
+import sqlite3
 from types import SimpleNamespace
 from test_auth import auth_env, login, send
 from app.coverage import dispatch
@@ -15,7 +16,6 @@ def test_subscription_is_authenticated_idempotent_and_durable(auth_env):
         assert result.status_code == 200
         assert result.headers['cache-control']=='no-store'
     assert client.get('/api/me/coverage-subscriptions',headers=auth).json()['data']==[{'country_iso2':'KP','status':'pending'}]
-    import sqlite3
     with sqlite3.connect(settings.auth_database_path) as conn:
         assert conn.execute('SELECT COUNT(*) FROM coverage_subscriptions').fetchone()[0]==1
     assert client.post('/api/me/coverage-subscriptions',headers=auth,json={'country_iso2':'invalid','email':'other@example.com'}).status_code==422
@@ -24,6 +24,19 @@ def test_subscription_is_authenticated_idempotent_and_durable(auth_env):
     assert client.get('/api/me/coverage-subscriptions',headers={'Authorization':'Bearer '+session['access_token']}).json()['data']==[]
     client.post('/api/me/coverage-subscriptions/cancel',headers=auth,json={'country_iso2':'KP'})
     assert client.get('/api/me/coverage-subscriptions',headers=auth).json()['data']==[]
+
+
+def test_russia_cannot_be_subscribed_to_and_old_subscriptions_are_hidden(auth_env):
+    client, settings, _, outbox, _ = auth_env
+    auth = headers(client, outbox)
+    path = '/api/me/coverage-subscriptions'
+    assert client.post(path, headers=auth, json={'country_iso2': 'RU'}).status_code == 404
+    assert client.post(path, headers=auth, json={'country_iso2': 'KP'}).status_code == 200
+    with sqlite3.connect(settings.auth_database_path) as conn:
+        conn.execute("UPDATE coverage_subscriptions SET country_iso2='RU'")
+    assert client.get(path, headers=auth).json()['data'] == []
+    assert asyncio.run(dispatch(client.app.state.auth, None, None)) == 0
+
 
 class Catalog:
     def __init__(self, available=True, tariffs=True):

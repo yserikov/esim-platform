@@ -10,8 +10,8 @@ export function getCountries(categories: readonly CatalogCategory[]): CatalogEsi
   const countries = new Map<string, CatalogEsim>();
   for (const category of categories) {
     for (const esim of category.esims) {
-      const code = esim.country_iso2?.toUpperCase();
-      if (!code || !/^[A-Z]{2}$/.test(code) || bundleCodes.has(code)) continue;
+      const code = esim.country_iso2?.trim().toUpperCase();
+      if (!code || code === 'RU' || !/^[A-Z]{2}$/.test(code) || bundleCodes.has(code)) continue;
       const existing = countries.get(code);
       const price = getCatalogPrice(esim);
       const existingPrice = existing ? getCatalogPrice(existing) : null;

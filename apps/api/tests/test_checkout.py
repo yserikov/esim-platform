@@ -288,6 +288,28 @@ def test_guest_preview_is_read_only_catalog_price(checkout_env):
     assert not any(r.url.path.startswith('/v1/sdk/orders') for r in provider.requests)
 
 
+def test_russia_cannot_be_quoted_or_ordered_from_a_saved_quote(checkout_env, monkeypatch):
+    client, provider, _, now, _ = checkout_env
+    headers, user_id = login(checkout_env)
+    snapshot = quote(client, headers)
+    snapshot['country']['country_iso2'] = 'RU'
+    store = client.app.state.orders.store
+    quote_id, _ = store.quote(user_id, ESIM_ID, TARIFF_ID, json.dumps(snapshot), int(now[0]))
+
+    original_item = provider.item
+
+    def russian_item():
+        item = original_item()
+        item['esim']['country'] = 'RU'
+        return item
+
+    monkeypatch.setattr(provider, 'item', russian_item)
+    assert client.post('/api/checkout/summary', json=selection()).status_code == 404
+    assert client.post('/api/checkout/summary', json=selection(), headers=headers).status_code == 409
+    assert create(client, headers, quote_id).status_code == 409
+    assert not provider.orders
+
+
 def test_savings_reports_only_a_verified_empty_account(checkout_env):
     client, provider, *_ = checkout_env
     assert client.get('/api/me/savings').status_code == 401

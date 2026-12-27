@@ -2,8 +2,9 @@ import type { CatalogCategory, CatalogEsim } from '../../../../packages/shared/c
 
 export const MAX_TRIP_COUNTRIES = 5;
 const regionalCodes = new Set(['XS', 'XA', 'XM', 'XC', 'XE', 'XB', 'XN', 'XL']);
-export const isCountry = (item: CatalogEsim) => !!item.country_iso2 && !regionalCodes.has(item.country_iso2.toUpperCase()) && item.country_iso2.toUpperCase() !== 'XG';
-export const tripCountries = (items: readonly CatalogEsim[]) => items.filter(item => !item.id.startsWith('unavailable:'));
+const isExcludedCountry = (code: string | null | undefined) => code?.trim().toUpperCase() === 'RU';
+export const isCountry = (item: CatalogEsim) => !!item.country_iso2 && !isExcludedCountry(item.country_iso2) && !regionalCodes.has(item.country_iso2.toUpperCase()) && item.country_iso2.toUpperCase() !== 'XG';
+export const tripCountries = (items: readonly CatalogEsim[]) => items.filter(item => !isExcludedCountry(item.country_iso2) && !item.id.startsWith('unavailable:'));
 const normalize = (text: string) => text.toLocaleLowerCase('ru').replace(/ё/g, 'е').replace(/[^\p{L}\p{N} ]/gu, '').trim();
 const keyboardFrom = 'qwertyuiop[]asdfghjkl;\'zxcvbnm,.';
 const keyboardTo = 'йцукенгшщзхъфывапролджэячсмитьбю';
@@ -17,7 +18,7 @@ const aliases: Record<string, string[]> = {
   FR: ['Франция', 'France', 'Париж', 'Paris', 'Ницца'], IT: ['Италия', 'Italy', 'Рим', 'Rome', 'Милан', 'Венеция'],
   ES: ['Испания', 'Spain', 'Барселона', 'Мадрид', 'Тенерифе'], DE: ['Германия', 'Germany', 'Берлин', 'Мюнхен'],
   GE: ['Грузия', 'Georgia', 'Тбилиси', 'Батуми'], JP: ['Япония', 'Japan', 'Токио'],
-  RU: ['Россия', 'Russia'], KP: ['КНДР', 'Северная Корея', 'North Korea'],
+  KP: ['КНДР', 'Северная Корея', 'North Korea'],
 };
 // One substitution, insertion, deletion or adjacent transposition. Avoid fuzzy short codes.
 function near(a: string, b: string): boolean {
@@ -36,6 +37,7 @@ export function searchCountries(countries: readonly CatalogEsim[], query: string
   const raw = normalize(query), corrected = normalize(correctKeyboard(query));
   if (!raw) return [];
   return countries.flatMap(country => {
+    if (isExcludedCountry(country.country_iso2)) return [];
     const code = country.country_iso2?.toUpperCase() ?? '';
     const known = countryNames.find(item => item.code === code);
     const names = [country.display_name, code, ...(known ? [known.name, known.english] : []), ...(aliases[code] ?? [])];
@@ -53,7 +55,7 @@ export function searchCountries(countries: readonly CatalogEsim[], query: string
 }
 export function toggleTripCountry(selected: readonly CatalogEsim[], country: CatalogEsim): CatalogEsim[] {
   if (selected.some(item => item.id === country.id)) return selected.filter(item => item.id !== country.id);
-  return selected.length >= MAX_TRIP_COUNTRIES ? [...selected] : [...selected, country];
+  return isExcludedCountry(country.country_iso2) || selected.length >= MAX_TRIP_COUNTRIES ? [...selected] : [...selected, country];
 }
 export function categoryBundle(category: CatalogCategory): CatalogEsim | null {
   const items = category.esims.filter(item => regionalCodes.has(item.country_iso2?.toUpperCase() ?? ''));
@@ -115,8 +117,9 @@ export function findRegions(categories: readonly CatalogCategory[], query: strin
 }
 
 export function searchableCountries(available: readonly CatalogEsim[]): CatalogEsim[] {
-  const codes = new Set(available.map(item => item.country_iso2?.toUpperCase()));
-  return [...available, ...countryNames.filter(item => !codes.has(item.code)).map(item => ({
+  const countries = available.filter(item => !isExcludedCountry(item.country_iso2));
+  const codes = new Set(countries.map(item => item.country_iso2?.toUpperCase()));
+  return [...countries, ...countryNames.filter(item => !isExcludedCountry(item.code) && !codes.has(item.code)).map(item => ({
     id: `unavailable:${item.code}`, country_iso2: item.code, display_name: item.name,
     image_url: null, min_price_amount: null, min_price_currency: null,
   }))];

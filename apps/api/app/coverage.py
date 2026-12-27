@@ -4,6 +4,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from app.auth import AuthError, bearer, check_origin
+from app.catalog import is_excluded_country
 
 class CoverageRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
@@ -37,7 +38,9 @@ def subscriptions(request: Request, response: Response):
     with request.app.state.auth.db() as conn:
         initialize(conn)
         rows = conn.execute('SELECT country_iso2,status FROM coverage_subscriptions WHERE user_id=? AND status!=?', (str(user.id), 'cancelled')).fetchall()
-    return CoverageSubscriptions(data=[CoverageSubscription(**dict(row)) for row in rows])
+    return CoverageSubscriptions(data=[
+        CoverageSubscription(**dict(row)) for row in rows if not is_excluded_country(row['country_iso2'])
+    ])
 
 @router.post('/api/me/coverage-subscriptions', response_model=CoverageSubscription)
 def subscribe(body: CoverageRequest, request: Request, response: Response):
@@ -46,10 +49,12 @@ def subscribe(body: CoverageRequest, request: Request, response: Response):
     with request.app.state.auth.db() as conn:
         conn.execute("BEGIN IMMEDIATE")
         user = account(request)
+        if is_excluded_country(body.country_iso2):
+            raise AuthError(404, 'coverage_unavailable', 'Направление недоступно.')
         initialize(conn)
         existing = conn.execute('SELECT status FROM coverage_subscriptions WHERE user_id=? AND country_iso2=?', (str(user.id), body.country_iso2)).fetchone()
         if not existing:
-            count = conn.execute("SELECT COUNT(*) FROM coverage_subscriptions WHERE user_id=? AND status='pending'", (str(user.id),)).fetchone()[0]
+            count = conn.execute("SELECT COUNT(*) FROM coverage_subscriptions WHERE user_id=? AND status='pending' AND country_iso2!='RU'", (str(user.id),)).fetchone()[0]
             if count >= 250:
                 raise AuthError(429, 'coverage_limit', 'Слишком много заявок.')
         conn.execute('''INSERT INTO coverage_subscriptions VALUES (?,?,?,'pending',?)
@@ -75,12 +80,12 @@ async def dispatch(auth, catalog, mailer):
     with auth.db() as conn:
         initialize(conn)
         pending = conn.execute("SELECT DISTINCT country_iso2 FROM coverage_subscriptions WHERE status='pending'").fetchall()
-    if not pending:
+    codes = [row['country_iso2'] for row in pending if not is_excluded_country(row['country_iso2'])]
+    if not codes:
         return 0
     groups = await catalog.get_categories()
     sent = 0
-    for row in pending:
-        code = row['country_iso2']
+    for code in codes:
         country = next((item for group in groups.data for item in group.esims if item.country_iso2 == code), None)
         if not country:
             continue

@@ -213,7 +213,7 @@ def test_delete_account_removes_profile_and_revokes_all_sessions(auth_env):
     headers = {**ORIGIN, 'Authorization': 'Bearer ' + web['access_token']}
     assert client.post('/api/me/profile', headers=headers, json={'display_name': 'Миша'}).status_code == 200
     assert client.post('/api/support/messages', headers=headers, json={'text': 'Сообщение'}).status_code == 201
-    assert client.post('/api/me/coverage-subscriptions', headers=headers, json={'country_iso2': 'RU'}).status_code == 200
+    assert client.post('/api/me/coverage-subscriptions', headers=headers, json={'country_iso2': 'KP'}).status_code == 200
     assert client.post('/api/me/notification-preferences', headers=headers,
                        json={'category': 'marketing', 'enabled': True}).status_code == 200
 
