@@ -5,6 +5,8 @@ import { StatusBar } from 'expo-status-bar';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { StartupScreen } from './src/components/StartupBoundary';
+import { startAppMetrica } from './src/analytics/appMetrica';
 import { AuthProvider, useAuth } from './src/auth/AuthProvider';
 import { linking } from './src/navigation/linking';
 import { SavingsBalanceProvider } from './src/hooks/useSavingsBalance';
@@ -59,7 +61,7 @@ function Navigation() {
     }}>
     <RestoreOnReconnect />
     <SavingsBalanceProvider>
-      <NavigationContainer ref={ref} theme={theme} linking={linking} onStateChange={syncRoute}
+      <NavigationContainer ref={ref} theme={theme} linking={linking} fallback={<StartupScreen />} onStateChange={syncRoute}
         onReady={() => { setReady(true); syncRoute(); }}>
         <AppNavigator />
       </NavigationContainer>
@@ -67,9 +69,25 @@ function Navigation() {
   </ServiceGate>;
 }
 
-export default function App() {
+function FontGate() {
+  const [attempt, setAttempt] = useState(0);
+  useEffect(startAppMetrica, []);
+  return <LoadedApp key={attempt} onRetry={() => setAttempt(value => value + 1)} />;
+}
+
+export default FontGate;
+
+function LoadedApp({ onRetry }: { onRetry: () => void }) {
+  const [fontTimeout, setFontTimeout] = useState(false);
   const [fontsLoaded, fontError] = useFonts({ InterTightBlack: require('./assets/fonts/InterTight-Black.ttf') });
-  if (!fontsLoaded && !fontError) return null;
+  useEffect(() => {
+    if (fontsLoaded || fontError) return;
+    const timer = setTimeout(() => setFontTimeout(true), 10_000);
+    return () => clearTimeout(timer);
+  }, [fontsLoaded, fontError]);
+  if (!fontsLoaded && !fontError) return <StartupScreen
+    error={fontTimeout ? 'Загрузка шрифта заняла слишком много времени. Повторите запуск.' : undefined}
+    onRetry={onRetry} />;
   if (__DEV__ && Platform.OS === 'web' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('visual') === 'installation') {
     const { InstallationPreview } = require('./qa/InstallationPreview');
     return <InstallationPreview />;

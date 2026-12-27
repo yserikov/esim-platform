@@ -8,6 +8,11 @@
       "environment": "preview",
       "env": {
         "EXPO_PUBLIC_API_URL": "https://185.103.103.245:8443"
+      },
+      "ios": {
+        "env": {
+          "EXPO_PUBLIC_APPMETRICA_IOS_API_KEY": "b2f3a5e0-c51e-4f5d-a0aa-7012981a60e9"
+        }
       }
     },
     "testflight": {

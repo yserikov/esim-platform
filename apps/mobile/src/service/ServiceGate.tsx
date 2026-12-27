@@ -1,11 +1,11 @@
 import * as Network from 'expo-network';
 import { useCallback, useEffect, useRef, useState, type PropsWithChildren } from 'react';
-import { ActivityIndicator, AppState, Linking, Platform, StyleSheet, View } from 'react-native';
+import { AppState, Linking, Platform, StyleSheet, View } from 'react-native';
 
 import { OfflineBanner, ServiceState } from '../components/ServiceState';
+import { StartupScreen } from '../components/StartupBoundary';
 import { getAppStatus, maintenanceMessage, type AppStatus } from './appStatus';
 import { ConnectivityContext } from './connectivity';
-import { colors } from '../theme';
 
 function useConnection() {
   const browser = Platform.OS === 'web' && typeof window !== 'undefined';
@@ -89,9 +89,7 @@ export function ServiceGate({ children, supportOpen, onSupport, onEsims }: Props
     } else if (online !== false && status?.status === 'server') {
       block = <ServiceState kind="server" primary={{ label: 'Повторить', onPress: () => { void check(); }, disabled: busy }} secondary={support} />;
     } else if (!started && online !== false && !status) {
-      block = <View style={styles.startup} accessibilityLabel="Проверяем доступность сервиса">
-        <ActivityIndicator color={colors.text} />
-      </View>;
+      block = <StartupScreen />;
     }
   }
 
@@ -108,5 +106,4 @@ export function ServiceGate({ children, supportOpen, onSupport, onEsims }: Props
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  startup: { flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
 });
