@@ -1,4 +1,4 @@
-import { canShareLink, shareLink } from '../navigation/shareLink';
+import { canShareLink, shareTariff } from '../navigation/shareLink';
 import { regionPath } from '../navigation/sharePaths';
 import { GlassActionButton } from '../components/GlassActionButton';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -61,9 +61,6 @@ export function RegionTariffsScreen({ route, navigation }: Props) {
   const categoryName = category.title.trim().toLocaleLowerCase('ru');
   const isSouthAmericaBundle = categoryName === 'южная америка' && bundle?.country_iso2?.toUpperCase() === 'XL';
   const showPackageName = packageName && packageName.toLocaleLowerCase('ru') !== categoryName && !isSouthAmericaBundle;
-  const summary = selected && packageName
-    ? `${packageName}\n${formatDataAmount(selected)} · ${formatDuration(selected.duration)}\n${formatTariffPrice(selected)}`
-    : category.title;
 
   if (catalog.state.status === 'error' && catalog.state.httpStatus === 404) {
     return <ServiceState kind="not-found" primary={{ label: 'На главную', onPress: () => navigation.reset({ index: 0, routes: [{ name: 'Main', params: { screen: 'Search' } }] }) }} />;
@@ -77,7 +74,7 @@ export function RegionTariffsScreen({ route, navigation }: Props) {
       </View>
       <View style={styles.navbar}>
         <GlassActionButton action="back" onPress={() => navigation.goBack()} accessibilityLabel="Назад к категориям" testID="region-back" />
-        <GlassActionButton action="share" disabled={!canShareLink()} onPress={() => void shareLink(regionPath(category.title, selected?.id), summary)} accessibilityLabel="Поделиться предложением" testID="region-share" />
+        <GlassActionButton action="share" disabled={!canShareLink()} onPress={() => void shareTariff(regionPath(category.title, selected?.id), category.title, selected)} accessibilityLabel="Поделиться предложением" testID="region-share" />
       </View>
       <View style={{ height: 140 }} />
       <TariffHeroHeading title={category.title} subtitle={subtitle} subtitleTestID="region-description" />

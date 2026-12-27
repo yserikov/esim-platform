@@ -20,8 +20,8 @@ export const homeRegions = [
 
 export const homeDestinations = [
   { code: 'TR', name: 'Турция', flag: require('../../assets/home-v3/flag-tr.svg') },
-  { code: 'AE', name: 'ОАЭ', flag: require('../../assets/home-v3/flag-ae.png') },
-  { code: 'TH', name: 'Таиланд', flag: require('../../assets/home-v3/flag-th.png') },
+  { code: 'AE', name: 'ОАЭ', flag: require('../../assets/home-v3/flag-ae.svg') },
+  { code: 'TH', name: 'Таиланд', flag: require('../../assets/home-v3/flag-th.svg') },
   { code: 'GE', name: 'Грузия', flag: require('../../assets/home-v3/flag-ge.svg') },
   { code: 'JP', name: 'Япония', flag: null },
 ] as const;

@@ -12,6 +12,7 @@ import { getGlobalBundle } from '../catalog/global';
 import { formatCatalogPrice, getCatalogPrice } from '../catalog/prices';
 import { ServiceState } from '../components/ServiceState';
 import { SkeletonBlock, SkeletonGroup } from '../components/Skeleton';
+import { HomeRegionSkeleton, HomeSavingsSkeleton, PopularCountriesSkeleton } from '../components/SkeletonLayouts';
 import { useOnline } from '../service/connectivity';
 import { HomeDesignLabel } from '../components/HomeDesignLabel';
 import { HomePromotions, useHomePromotions } from '../components/HomePromotions';
@@ -31,14 +32,14 @@ import { Text } from '../ui/Text';
 type Navigation = CompositeNavigationProp<BottomTabNavigationProp<RootTabParamList>, NativeStackNavigationProp<RootStackParamList>>;
 const popularFlagSize = { width: 41, height: 32 } as const;
 
-function PopularCountry({ destination, country, loading, onPress }: {
-  destination: (typeof homeDestinations)[number]; country?: CatalogEsim; loading: boolean; onPress: () => void;
+function PopularCountry({ destination, country, onPress }: {
+  destination: (typeof homeDestinations)[number]; country?: CatalogEsim; onPress: () => void;
 }) {
   const tariffs = useCatalogTariffs(country?.id ?? null, true);
   const pricePerGb = country && tariffs.state.status === 'ready' && tariffs.state.data.esim.id === country.id
     ? getPricePerGigabyte(tariffs.state.data.tariffs) : null;
   const price = pricePerGb ? `${formatCatalogPrice(pricePerGb)} за\u00a0ГБ`
-    : loading || (country && tariffs.state.status === 'loading') ? null
+    : country && tariffs.state.status === 'loading' ? null
       : country ? formatCatalogPrice(getCatalogPrice(country)) : '—';
   const label = { TR: homeLabels['country-tr'], AE: homeLabels['country-ae'], TH: homeLabels['country-th'], GE: null, JP: null }[destination.code];
   return <Pressable onPress={onPress}
@@ -65,6 +66,7 @@ export function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const catalog = useCatalogCategories();
+  const loading = catalog.state.status === 'loading';
   const categories = catalog.state.status === 'ready' ? catalog.state.categories : null;
   const countries = useMemo(() => categories ? getCountries(categories) : [], [categories]);
   const top = insets.top;
@@ -112,7 +114,7 @@ export function HomeScreen() {
 
         <HomePromotions banners={promotions} placement="top" />
 
-        <View style={styles.regionTiles} testID="home-region-tiles">
+        {loading ? <HomeRegionSkeleton /> : <View style={styles.regionTiles} testID="home-region-tiles">
           <Pressable style={({ pressed }) => [styles.world, pressed && styles.pressed]} onPress={openWorld}
             accessibilityRole="button" accessibilityLabel="Весь мир. 120+ стран, одна eSIM" testID="home-world">
             <Image source={assets.world} style={styles.worldImage} contentFit="contain" accessible={false} />
@@ -137,29 +139,29 @@ export function HomeScreen() {
               </Pressable>;
             })}
           </View>
-        </View>
+        </View>}
       </View>
 
       <View style={styles.popular} testID="home-popular">
         <View style={styles.popularHeading} accessibilityRole="header" accessibilityLabel="Куда летят сейчас">
           <Image source={assets.popularTitle} style={styles.popularTitle} contentFit="contain" accessible={false} />
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.countryRail} testID="home-country-rail">
+        {loading ? <PopularCountriesSkeleton /> : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.countryRail} testID="home-country-rail">
           {homeDestinations.map(destination => {
             const country = countries.find(item => item.country_iso2?.toUpperCase() === destination.code);
-            return <PopularCountry key={destination.code} destination={destination} country={country} loading={catalog.state.status === 'loading'} onPress={() => country ? openTariffs(country) : openSearch()} />;
+            return <PopularCountry key={destination.code} destination={destination} country={country} onPress={() => country ? openTariffs(country) : openSearch()} />;
           })}
-        </ScrollView>
+        </ScrollView>}
       </View>
 
-      <Pressable onPress={() => navigation.navigate('Savings')} accessibilityRole="button" accessibilityLabel="Копите на интернет. 10% бонусами с каждой покупки eSIM"
+      {loading ? <HomeSavingsSkeleton scale={bannerScale} /> : <Pressable onPress={() => navigation.navigate('Savings')} accessibilityRole="button" accessibilityLabel="Копите на интернет. 10% бонусами с каждой покупки eSIM"
         testID="home-savings-banner" style={({ pressed }) => [styles.banner, { height: 168 * bannerScale }, pressed && styles.pressed]}>
         <View pointerEvents="none" style={[styles.bannerArtwork, { transform: [{ scale: bannerScale }], transformOrigin: 'top left' }]}>
           <Text style={styles.savingsTitle}>{'Копите\nна\u00a0интернет'}</Text>
           <Text style={styles.savingsSubtitle}>{'10% с каждой покупки eSIM —\nбонусами в копилку'}</Text>
           <Image source={assets.savingsBanner} style={styles.savingsIllustration} contentFit="cover" accessible={false} />
         </View>
-      </Pressable>
+      </Pressable>}
 
       <HomePromotions banners={promotions} placement="below_savings" />
 
@@ -204,7 +206,7 @@ const styles = StyleSheet.create({
   countryName: { fontSize: 16, lineHeight: 22, fontWeight: '600', letterSpacing: -0.064, color: colors.text },
   price: { fontSize: 12, lineHeight: 18, letterSpacing: -0.048, color: colors.mutedText },
   priceSkeletonRow: { height: 18, justifyContent: 'center' },
-  priceSkeleton: { width: 72, height: 10 },
+  priceSkeleton: { width: 71, height: 8, borderRadius: 4, backgroundColor: 'transparent' },
   banner: { marginHorizontal: 12, marginTop: 24, borderRadius: 24, overflow: 'hidden', backgroundColor: colors.lime },
   bannerArtwork: { width: 351, height: 168 },
   savingsTitle: { position: 'absolute', left: 18, top: 22, fontFamily: fonts.accent, fontSize: 40, lineHeight: 40, letterSpacing: -1.2, color: colors.ink },

@@ -1,4 +1,4 @@
-import { canShareLink, shareLink } from '../navigation/shareLink';
+import { canShareLink, shareTariff } from '../navigation/shareLink';
 import { tariffPath } from '../navigation/sharePaths';
 import { GlassActionButton } from '../components/GlassActionButton';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LoadFailure, ServiceState } from '../components/ServiceState';
 import { useOnline } from '../service/connectivity';
 import { CountryFlag } from '../components/CountryFlag';
-import { TariffSkeleton } from '../components/SkeletonLayouts';
+import { CountryTariffHeroSkeleton, CountryTariffSkeleton } from '../components/SkeletonLayouts';
 import { TariffPurchaseBar, TariffPurchaseBarSkeleton } from '../components/TariffPurchaseBar';
 import { TariffDiscountBadge } from '../components/TariffDiscountBadge';
 import { TariffHeroHeading } from '../components/TariffHeroHeading';
@@ -44,6 +44,7 @@ export function CountryTariffsScreen({ route, navigation }: Props) {
   const [durationSelection, setDurationSelection] = useState<string | null>(null);
   const [tariffSelection, setTariffSelection] = useState<string | null>(null);
   const failed = catalog.state.status === 'error' || skeletonGate.timedOut;
+  const showSkeleton = loading && skeletonGate.visible && !failed;
   const country = data?.esim ?? destination;
   const tariffs = data?.tariffs ?? [];
   const { initialTariffId, recommendedTariffId } = route.params;
@@ -60,7 +61,6 @@ export function CountryTariffsScreen({ route, navigation }: Props) {
   };
   const topInset = Platform.OS === 'web' ? 48 : insets.top;
   const bottomPadding = Platform.OS === 'web' ? 42 : Math.max(insets.bottom, 12) + 8;
-  const summary = selected ? `${country.display_name}\n${formatDataAmount(selected)} · ${formatDuration(selected.duration)}\n${formatTariffPrice(selected)}` : country.display_name;
 
   if (catalog.state.status === 'error' && catalog.state.httpStatus === 404) {
     return <ServiceState kind="not-found" primary={{ label: 'На главную', onPress: () => navigation.reset({ index: 0, routes: [{ name: 'Main', params: { screen: 'Search' } }] }) }} />;
@@ -70,26 +70,29 @@ export function CountryTariffsScreen({ route, navigation }: Props) {
     <View style={styles.screen} testID={isGlobal ? 'screen-global-tariffs' : 'screen-country-tariffs'}>
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={[styles.content, { paddingTop: topInset + 8, paddingBottom: selected ? bottomPadding + 92 : bottomPadding + 20 }]}
+        contentContainerStyle={[styles.content, { paddingTop: topInset + 8, paddingBottom: selected || showSkeleton ? bottomPadding + 92 : bottomPadding + 20 }]}
         contentInsetAdjustmentBehavior="never"
       >
-        {!isGlobal && !failed && <View pointerEvents="none" style={styles.heroPhoto}>
+        {showSkeleton && <View pointerEvents="none" style={styles.skeletonBackdrop} />}
+        {!showSkeleton && !isGlobal && !failed && <View pointerEvents="none" style={styles.heroPhoto}>
           <Image source={countryPhoto(destination.country_iso2)} style={StyleSheet.absoluteFill} contentFit="cover" accessible={false} />
           <LinearGradient colors={['rgba(20,20,22,0.6)', 'rgba(20,20,22,0.15)', 'rgba(20,20,22,0.5)', colors.background]} locations={[0, 0.3, 0.62, 1]} style={StyleSheet.absoluteFill} />
         </View>}
-        <View style={styles.navbar}>
+        <View style={[styles.navbar, showSkeleton && styles.skeletonNavbar]}>
           <GlassActionButton action="back" onPress={() => navigation.goBack()} accessibilityLabel="Назад" testID="tariffs-back" />
-          <GlassActionButton action="share" disabled={!canShareLink()} onPress={() => void shareLink(tariffPath(country.id, selected?.id), summary)} accessibilityLabel="Поделиться тарифом" testID="tariffs-share" />
+          <GlassActionButton action="share" disabled={!canShareLink()} onPress={() => void shareTariff(tariffPath(country.id, selected?.id), heading.title, selected)} accessibilityLabel="Поделиться тарифом" testID="tariffs-share" />
         </View>
-        {!isGlobal && !failed && <View style={styles.heroSpace} />}
-        <View style={styles.header}>
-          {(isGlobal || failed) && <CountryFlag key={`${country.id}-${country.image_url}`} country={country} size={52} />}
-          <TariffHeroHeading {...heading} />
-        </View>
+        {showSkeleton ? <CountryTariffHeroSkeleton /> : <>
+          {!isGlobal && !failed && <View style={styles.heroSpace} />}
+          <View style={styles.header}>
+            {(isGlobal || failed) && <CountryFlag key={`${country.id}-${country.image_url}`} country={country} size={52} />}
+            <TariffHeroHeading {...heading} />
+          </View>
+        </>}
 
         {failed ? <LoadFailure title="Тарифы не загрузились" top={40} testID="tariffs-error"
           onRetry={() => { skeletonGate.restart(); catalog.reload(); }} />
-        : loading ? skeletonGate.visible ? <TariffSkeleton /> : null
+        : loading ? showSkeleton ? <CountryTariffSkeleton /> : null
         : tariffs.length === 0 ? (
           <Text style={styles.statusText} testID="tariffs-empty">Тарифы для этого направления пока недоступны.</Text>
         ) : (
@@ -132,7 +135,7 @@ export function CountryTariffsScreen({ route, navigation }: Props) {
         testID="tariff-purchase"
         buyTestID="tariff-buy"
       />}
-      {loading && skeletonGate.visible && !skeletonGate.timedOut && <TariffPurchaseBarSkeleton bottomPadding={bottomPadding} />}
+      {showSkeleton && <TariffPurchaseBarSkeleton bottomPadding={bottomPadding} />}
     </View>
   );
 }
@@ -143,6 +146,8 @@ const styles = StyleSheet.create({
   unitPrice: { color: '#8C8C99', fontSize: 13, lineHeight: 16 },
   screen: { flex: 1, backgroundColor: colors.background },
   heroPhoto: { position: 'absolute', top: 0, left: 0, right: 0, height: 400, overflow: 'hidden' },
+  skeletonBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, height: 380, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.1536)' },
+  skeletonNavbar: { paddingHorizontal: 12 },
   heroSpace: { height: 140 },
   scroll: { flex: 1 },
   content: { width: '100%', paddingHorizontal: 12, gap: 12 },

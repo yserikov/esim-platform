@@ -23,9 +23,11 @@ import { fonts, StyleSheet } from '../ui/design';
 import type { SavingsBalance } from '../../../../packages/shared/contracts/savings';
 
 const labelWeight = Platform.OS === 'web' ? '500' : '600';
+const balanceTracking = -1.68;
 const number = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
 const date = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' });
 const balanceSign = require('../../assets/savings/bonus-sign-dark.svg');
+const balanceZero = require('../../assets/savings/balance-zero.svg');
 const historySign = require('../../assets/savings/bonus-sign-lime.svg');
 const gift = require('../../assets/savings/referral-gift.svg');
 
@@ -112,6 +114,7 @@ export function SavingsScreen() {
     ['Обмен на eSIM целиком', 'Если бонусов хватает на тариф, eSIM можно получить без доплаты'],
   ];
   const amount = balance.state.status === 'ready' ? balance.state.amount : 0;
+  const zeroBalance = !guest && amount === 0;
   const pending = savings?.pending_bonuses ?? (savings?.pending_kopecks === undefined ? savings?.pending_amount_rub ?? 0 : savings.pending_kopecks / 100);
   const signIn = () => navigation.navigate('EmailSignIn');
 
@@ -141,13 +144,21 @@ export function SavingsScreen() {
               contentFit="contain" accessible={false} />
             <View style={styles.balanceCopy}>
               <Text style={styles.balanceLabel}>{guest ? 'Копилка' : 'Бонусы в копилке'}</Text>
-              <View style={styles.balanceAmountRow}>
-                <Text style={styles.balanceAmount} numberOfLines={1} adjustsFontSizeToFit testID="savings-balance"
-                  accessibilityLabel={guest ? `${percent}%` : formatBonuses(amount)}>
-                  {guest ? `${percent}%` : number.format(amount)}
-                </Text>
-                {!guest && <Image source={balanceSign} style={styles.balanceSign} accessible={false} />}
-              </View>
+              {zeroBalance
+                ? <View style={[styles.balanceAmountRow, styles.zeroBalanceRow]} accessible
+                    accessibilityLabel={formatBonuses(amount)} testID="savings-balance">
+                    <Image source={balanceZero} style={styles.balanceZero} contentFit="contain"
+                      accessible={false} testID="savings-balance-zero" />
+                    <Image source={balanceSign} style={[styles.balanceSign, styles.zeroBalanceSign]} contentFit="contain"
+                      accessible={false} testID="savings-balance-zero-sign" />
+                  </View>
+                : <View style={[styles.balanceAmountRow, !guest && styles.trackedBalanceRow]}>
+                    <Text style={styles.balanceAmount} numberOfLines={1} adjustsFontSizeToFit testID="savings-balance"
+                      accessibilityLabel={guest ? `${percent}%` : formatBonuses(amount)}>
+                      {guest ? `${percent}%` : number.format(amount)}
+                    </Text>
+                    {!guest && <Image source={balanceSign} style={styles.balanceSign} contentFit="contain" accessible={false} />}
+                  </View>}
               <Text style={styles.balanceHint}>{guest ? 'Начисляем бонусами\nс каждой покупки eSIM'
                 : pending > 0 ? `В обработке: ${formatBonuses(pending)}`
                 : amount > 0 ? 'Копите на бесплатную eSIM' : `Начислим ${percent}% бонусами после покупки`}</Text>
@@ -188,8 +199,14 @@ const styles = StyleSheet.create({
   balanceCopy: { width: '56%', paddingTop: 18, paddingBottom: 20, paddingLeft: 18 },
   balanceLabel: { fontFamily, fontSize: 14, lineHeight: 20, fontWeight: labelWeight, letterSpacing: -0.056, color: colors.mutedInk, includeFontPadding: false },
   balanceAmountRow: { marginTop: 2, marginLeft: -2, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  // Variable-width balances include tracking after the final character in their measured width.
+  trackedBalanceRow: { gap: 6 - balanceTracking },
+  zeroBalanceRow: { alignItems: 'flex-start' },
+  balanceZero: { width: 40, height: 58, flexShrink: 0 },
   balanceSign: { width: 40, height: 40, flexShrink: 0 },
-  balanceAmount: { flexShrink: 1, fontFamily: fonts.accent, fontSize: 56, lineHeight: 58, fontWeight: '900', letterSpacing: -1.68, color: colors.ink, includeFontPadding: false },
+  // The SVG zero has an 8 dp inset above its outline.
+  zeroBalanceSign: { marginTop: 8 },
+  balanceAmount: { flexShrink: 1, fontFamily: fonts.accent, fontSize: 56, lineHeight: 58, fontWeight: '900', letterSpacing: balanceTracking, color: colors.ink, includeFontPadding: false },
   balanceHint: { marginTop: 20, fontFamily, fontSize: 14, lineHeight: 20, letterSpacing: -0.056, color: 'rgba(10,10,13,0.7)', includeFontPadding: false },
   illustration: { position: 'absolute', right: -17, top: 11.71 },
   action: { minHeight: 52, backgroundColor: colors.tariffAccent, cornerSmoothing: 0.6 },
@@ -199,7 +216,7 @@ const styles = StyleSheet.create({
   rule: { paddingVertical: 12, gap: 2 },
   ruleTitle: { fontFamily, fontSize: 16, lineHeight: 19, fontWeight: labelWeight, color: colors.text, includeFontPadding: false },
   ruleDescription: { fontFamily, fontSize: 14, lineHeight: 17, color: 'rgba(255,255,255,0.55)', includeFontPadding: false },
-  referralCard: { paddingVertical: 14, paddingLeft: 16, paddingRight: 12, gap: 8 },
+  referralCard: { paddingTop: 14, paddingBottom: 14, paddingLeft: 16, paddingRight: 12, gap: 8 },
   referralRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   referralCopy: { flex: 1, minWidth: 0, gap: 2 },
   giftSlot: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

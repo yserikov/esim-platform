@@ -57,6 +57,7 @@ async function mount(state, requestTariffs, requestBanners = async () => ({ data
     '/ui/Surface': { View: host('View'), Pressable: host('Pressable') },
     '/ui/Text': { Text: 'Text' },
     '/ui/ScrollView': { ScrollView: host('ScrollView') },
+    './Skeleton': { SkeletonBlock: 'SkeletonBlock', SkeletonGroup: 'SkeletonGroup' },
     '/components/Skeleton': { SkeletonBlock: 'SkeletonBlock', SkeletonGroup: 'SkeletonGroup' },
     '/hooks/useCatalogCategories': { useCatalogCategories: () => ({ state, reload: () => { retries++; } }) },
     '/service/connectivity': { useOnline: () => true },
@@ -224,13 +225,18 @@ test('an unavailable catalog leaves the new home usable without inventing prices
   } finally { await act(() => app.renderer.unmount()); }
 });
 
-test('popular country cards show price skeletons while the catalog loads', async () => {
+test('home shows layout skeletons while leaving search available during catalog loading', async () => {
   const app = await mount({ status: 'loading' });
   try {
-    for (const { country_iso2: code } of popularCountries) {
-      assert.ok(app.node('home-country-' + code).findByType('SkeletonBlock'));
-      assert.equal(app.node('home-price-' + code), undefined);
-    }
+    assert.ok(app.node('home-hero'));
+    assert.ok(app.node('home-regions-skeleton'));
+    assert.ok(app.node('home-popular-skeleton'));
+    assert.ok(app.node('home-savings-skeleton'));
+    assert.equal(app.node('home-world'), undefined);
+    assert.equal(app.node('home-country-TR'), undefined);
+    assert.equal(app.node('home-savings-banner'), undefined);
+    await app.press('home-destination');
+    assert.deepEqual(app.navigations.at(-1), ['TripSearch']);
   } finally { await act(() => app.renderer.unmount()); }
 });
 

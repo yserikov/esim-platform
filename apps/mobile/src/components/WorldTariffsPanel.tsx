@@ -1,4 +1,4 @@
-import { canShareLink, shareLink } from '../navigation/shareLink';
+import { canShareLink, shareTariff } from '../navigation/shareLink';
 import { tariffPath, worldPath } from '../navigation/sharePaths';
 import { Image } from 'expo-image';
 import { Platform } from 'react-native';
@@ -65,12 +65,6 @@ export function WorldTariffsPanel({ bundle, onReloadCatalog, catalogState, onBac
   const visibleTariffs = getTariffsForDuration(tariffs, activeDuration);
   const selected = visibleTariffs.find((tariff) => tariff.id === tariffSelection) ?? visibleTariffs.find(tariff => tariff.id === initial?.id) ?? visibleTariffs.find(tariff => tariffGigabytes(tariff) === 3) ?? getDefaultTariff(visibleTariffs);
 
-  const share = async () => {
-    const message = selected
-      ? `Весь мир — ${formatDataAmount(selected)} · ${formatDuration(selected.duration)} · ${formatTariffPrice(selected)}`
-      : 'ТурСим — Весь мир';
-    await shareLink(bundle ? tariffPath(bundle.id, selected?.id) : worldPath, message);
-  };
 
   return <View style={styles.screen} testID="world-tariffs-panel">
     <ScrollView contentInsetAdjustmentBehavior="never" contentContainerStyle={[styles.panel, {
@@ -84,7 +78,7 @@ export function WorldTariffsPanel({ bundle, onReloadCatalog, catalogState, onBac
       </View>
       <View style={styles.nav}>
         <GlassActionButton action="back" onPress={onBack} testID="world-back" />
-        <GlassActionButton action="share" disabled={!canShareLink()} onPress={share} testID="world-share" />
+        <GlassActionButton action="share" disabled={!canShareLink()} onPress={() => void shareTariff(bundle ? tariffPath(bundle.id, selected?.id) : worldPath, worldTariffHeading.title, selected)} testID="world-share" />
       </View>
       <View style={styles.heroSpace} />
       <TariffHeroHeading {...worldTariffHeading} />

@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import Svg, { Circle } from 'react-native-svg';
 import { Platform, useWindowDimensions } from 'react-native';
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
@@ -24,19 +25,24 @@ const artwork = {
   cats: require('../../assets/invite/cats.png'),
   connection: require('../../assets/invite/connection.svg'),
   bonus: require('../../assets/invite/bonus-sticker.svg'),
-  share: require('../../assets/mvp/f4b30.svg'),
 };
 const labelWeight = Platform.OS === 'web' ? '500' : '600';
 
 function InviteArtwork({ percent, reward }: { percent: number; reward: number }) {
   return <View style={styles.artwork} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
     <Image source={artwork.connection} style={styles.connection} contentFit="contain" accessible={false} />
-    <View style={[styles.avatar, styles.firstAvatar]}>
-      <Image source={artwork.cats} style={[styles.catImage, styles.firstCat]} contentFit="fill" accessible={false} />
-    </View>
-    <View style={[styles.avatar, styles.secondAvatar]}>
-      <Image source={artwork.cats} style={[styles.catImage, styles.secondCat]} contentFit="fill" accessible={false} />
-    </View>
+    {(['first', 'second'] as const).map(position => (
+      <View key={position} style={[styles.avatar, position === 'first' ? styles.firstAvatar : styles.secondAvatar]}>
+        <View style={styles.catCrop}>
+          <Image source={artwork.cats} style={[styles.catImage, position === 'first' ? styles.firstCat : styles.secondCat]}
+            contentFit="fill" accessible={false} />
+        </View>
+        <Svg width={60} height={60} style={styles.avatarOutline} pointerEvents="none">
+          <Circle cx={30} cy={30} r={29} fill="none" stroke={colors.text} strokeWidth={2} strokeDasharray={[5, 4]}
+            testID="invite-avatar-outline" />
+        </Svg>
+      </View>
+    ))}
     <View style={[styles.bonus, styles.firstBonus]}>
       <Image source={artwork.bonus} style={styles.bonusImage} accessible={false} />
       <Text style={styles.bonusText} numberOfLines={1} adjustsFontSizeToFit>+{percent}%</Text>
@@ -83,6 +89,11 @@ export function InviteFriendScreen({ onBack, onSignIn, initialCode }: { onBack: 
     }
   }
   const top = (Platform.OS === 'web' ? 48 : insets.top) + 8;
+  const shareInvitation = () => {
+    if (!data) return;
+    void shareLink(`${invitePath}?code=${encodeURIComponent(data.code)}`, 'Приглашение в «Гигнали!»',
+      `Код друга: ${data.code}\n${percent}% бонусами за первую eSIM`);
+  };
 
   return <><ScrollView style={styles.screen} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}
     testID="screen-invite-friend" contentContainerStyle={[styles.content, {
@@ -128,12 +139,10 @@ export function InviteFriendScreen({ onBack, onSignIn, initialCode }: { onBack: 
     </View>
     <View style={styles.footer}>
       {error && <Text style={styles.codeLabel}>{error}</Text>}
-      {initialCode && <Pressable onPress={() => accessToken ? setCodeOpen(true) : onSignIn?.()} style={styles.share}><Text style={styles.shareText}>{accessToken ? `Применить код ${initialCode}` : "Войти и применить код"}</Text></Pressable>}
-      <Pressable accessibilityRole="button" disabled={!data || !canShareLink()} onPress={() => { if (data) void shareLink(invitePath + `?code=${encodeURIComponent(data.code)}`, 'ТурСим — пригласить друга'); }}
-        accessibilityHint="Общая ссылка на экран приглашения" testID="invite-share" style={styles.share}>
-        <Image source={artwork.share} style={styles.shareIcon} contentFit="contain" accessible={false} />
-        <Text style={styles.shareText}>Поделиться ссылкой</Text>
-      </Pressable>
+      {initialCode && <Pressable onPress={() => accessToken ? setCodeOpen(true) : onSignIn?.()} style={[styles.share, styles.applyCode]}><Text style={styles.shareText}>{accessToken ? `Применить код ${initialCode}` : "Войти и применить код"}</Text></Pressable>}
+      <GlassActionButton action="share" disabled={!data || !canShareLink()} onPress={shareInvitation}
+        accessibilityLabel="Поделиться ссылкой" accessibilityHint="Общая ссылка на экран приглашения"
+        testID="invite-share" style={styles.share} caption={<Text style={styles.shareText}>Поделиться ссылкой</Text>} />
     </View>
   </ScrollView>{codeOpen && <FriendCodeSheet initialCode={initialCode} onClose={() => setCodeOpen(false)} />}</>;
 }
@@ -154,7 +163,9 @@ const styles = StyleSheet.create({
   bannerText: { fontSize: 14, lineHeight: 20, fontWeight: labelWeight, letterSpacing: -0.056, color: 'rgba(255,255,255,0.8)' },
   artwork: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 108, width: '100%', maxWidth: 351, alignSelf: 'center' },
   connection: { position: 'absolute', width: 240, height: 70, alignSelf: 'center', marginLeft: 9, top: 0 },
-  avatar: { position: 'absolute', top: 34, width: 60, height: 60, borderRadius: 30, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.15)', borderWidth: 2, borderStyle: 'dashed', borderColor: colors.text },
+  avatar: { position: 'absolute', top: 34, width: 60, height: 60, borderRadius: 30, backgroundColor: 'rgba(255,255,255,0.15)' },
+  catCrop: { position: 'absolute', top: 2, left: 2, width: 56, height: 56, borderRadius: 28, overflow: 'hidden' },
+  avatarOutline: { position: 'absolute', top: 0, left: 0 },
   firstAvatar: { left: 40 },
   secondAvatar: { right: 32 },
   catImage: { position: 'absolute' },
@@ -176,7 +187,7 @@ const styles = StyleSheet.create({
   statValue: { fontFamily: fonts.display, fontSize: 24, lineHeight: 30, fontWeight: '900', letterSpacing: -0.48, color: colors.text },
   statLabel: { fontSize: 14, lineHeight: 20, color: colors.mutedText },
   footer: { marginTop: 'auto', paddingTop: 8 },
-  share: { minHeight: 56, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, borderRadius: 16, cornerSmoothing: 0.6, backgroundColor: colors.tariffAccent },
-  shareIcon: { width: 20, height: 20 },
+  share: { minHeight: 56, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 },
+  applyCode: { borderRadius: 16, cornerSmoothing: 0.6, backgroundColor: colors.tariffAccent },
   shareText: { fontSize: 16, lineHeight: 22, fontWeight: labelWeight, color: colors.text },
 });

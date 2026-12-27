@@ -14,7 +14,7 @@ import { EsimAllowance } from './EsimAllowance';
 
 const cardGap = 8;
 const cardPeek = 24;
-export type OrderAction = 'details' | 'install' | 'top-up';
+export type OrderAction = 'details' | 'install';
 
 type Props = {
   orders: readonly DisplayOrder[];
@@ -36,12 +36,8 @@ function ActiveCard({ order, country, onSelect }: { order: DisplayOrder; country
       </View>
     </View>
     <EsimAllowance order={order} />
-    <View style={styles.actions}>
-      <Pressable onPress={() => onSelect(order.id, 'top-up')} accessibilityRole="button" testID={`my-esims-top-up-${order.id}`}
-        style={({ pressed }) => [styles.button, styles.topUp, pressed && styles.pressed]}><Text style={[styles.buttonText, styles.topUpText]}>Докупить</Text></Pressable>
-      <Pressable onPress={() => onSelect(order.id, 'details')} accessibilityRole="button" testID={`my-esims-details-${order.id}`}
-        style={({ pressed }) => [styles.button, pressed && styles.pressed]}><Text style={styles.buttonText}>Детали</Text></Pressable>
-    </View>
+    <Pressable onPress={() => onSelect(order.id, 'details')} accessibilityRole="button" testID={`my-esims-details-${order.id}`}
+      style={({ pressed }) => [styles.button, pressed && styles.pressed]}><Text style={styles.buttonText}>Детали</Text></Pressable>
   </View>;
 }
 
@@ -156,10 +152,7 @@ const styles = StyleSheet.create({
   copy: { flex: 1, minWidth: 0 },
   countryTitle: { fontSize: 22, lineHeight: 28, fontWeight: '900', color: colors.text },
   network: { fontSize: 13, lineHeight: 19, color: colors.mutedText },
-  actions: { flexDirection: 'row', gap: 8 },
-  button: { flex: 1, minWidth: 0, height: 52, borderRadius: 16, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.selectedTab },
-  topUp: { backgroundColor: colors.lime },
-  topUpText: { color: colors.ink },
+  button: { height: 52, borderRadius: 16, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.selectedTab },
   buttonText: { fontSize: 16, lineHeight: 22, fontWeight: '600', color: colors.text },
   pages: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   page: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.3)' },

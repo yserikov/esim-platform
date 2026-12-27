@@ -8,42 +8,29 @@ import { formatCatalogPrice, getCatalogPrice } from '../catalog/prices';
 import { colors } from '../theme';
 import { CountryFlag } from './CountryFlag';
 
-type Props = {
-  sections: CountrySection[];
+export function CatalogCountrySection({ section, onSelectCountry }: {
+  section: CountrySection;
   onSelectCountry: (country: CatalogEsim) => void;
-};
-
-export function CatalogCountries({ sections, onSelectCountry }: Props) {
-  if (sections.length === 0) {
-    return <Text style={styles.empty} testID="catalog-empty">Направления пока недоступны.</Text>;
-  }
-
+}) {
   return (
-    <View style={styles.sections} testID="catalog-countries">
-      {sections.map((section) => (
-        <View key={section.letter} style={styles.section}>
-          <Text style={styles.letter} testID={`country-section-${section.letter}`}>{section.letter}</Text>
-          <View style={styles.card}>
-            {section.countries.map((country, index) => (
-              <Pressable key={country.id} onPress={() => onSelectCountry(country)} accessibilityRole="button" accessibilityLabel={`Тарифы: ${country.display_name}`} style={({ pressed }) => [styles.row, index < section.countries.length - 1 && styles.divider, pressed && { opacity: 0.7 }]} testID={`catalog-esim-${country.id}`}>
-                <CountryFlag key={`${country.id}-${country.image_url}`} country={country} shape="rectangle" />
-                <Text style={styles.name} numberOfLines={1}>{country.display_name}</Text>
-                <Text style={styles.price} numberOfLines={1} testID={`catalog-price-${country.id}`}>
-                  {formatCatalogPrice(getCatalogPrice(country))}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      ))}
+    <View style={styles.section}>
+      <Text style={styles.letter} testID={`country-section-${section.letter}`}>{section.letter}</Text>
+      <View style={styles.card}>
+        {section.countries.map((country, index) => (
+          <Pressable key={country.id} onPress={() => onSelectCountry(country)} accessibilityRole="button" accessibilityLabel={`Тарифы: ${country.display_name}`} style={({ pressed }) => [styles.row, index < section.countries.length - 1 && styles.divider, pressed && { opacity: 0.7 }]} testID={`catalog-esim-${country.id}`}>
+            <CountryFlag key={`${country.id}-${country.image_url}`} country={country} shape="rectangle" />
+            <Text style={styles.name} numberOfLines={1}>{country.display_name}</Text>
+            <Text style={styles.price} numberOfLines={1}>{formatCatalogPrice(getCatalogPrice(country))}</Text>
+          </Pressable>
+        ))}
+      </View>
     </View>
   );
 }
 
 const fontFamily = fonts.text;
 const styles = StyleSheet.create({
-  sections: { width: '100%', gap: 12 },
-  section: { width: '100%', gap: 16 },
+  section: { width: '100%', marginTop: 12, gap: 16 },
   letter: { fontFamily, fontSize: 16, lineHeight: 22, fontWeight: '700', color: colors.mutedText, letterSpacing: -0.064 },
   card: { width: '100%', backgroundColor: 'rgba(38,38,41,0.5)', borderRadius: 20, borderCurve: 'continuous', paddingVertical: 2, overflow: 'hidden' },
   row: { width: '100%', minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12 },

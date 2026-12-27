@@ -7,6 +7,7 @@ import { modalDragStyle, useModalSwipe } from '../hooks/useModalSwipe';
 import { useSavingsBalance } from '../hooks/useSavingsBalance';
 import { formatBonuses } from '../catalog/bonusPricing';
 import { formatTotalRemaining, groupOrders, type DisplayOrder } from '../orders/myEsims';
+import { plural } from '../tariffs/tariffs';
 import { colors } from '../theme';
 import { fonts, StyleSheet } from '../ui/design';
 import { ScrollView } from '../ui/ScrollView';
@@ -25,7 +26,6 @@ type Props = {
 const profileIcon = require('../../assets/account-deletion/profile.svg');
 const closeIcon = require('../../assets/account-deletion/close.svg');
 const number = new Intl.NumberFormat('ru-RU');
-const plural = new Intl.PluralRules('ru-RU');
 
 async function loadActiveOrders(token: string, signal: AbortSignal) {
   const orders = new Map<string, DisplayOrder>();
@@ -52,7 +52,7 @@ async function loadActiveOrders(token: string, signal: AbortSignal) {
 function activeLabel(orders: DisplayOrder[]) {
   const count = orders.length;
   if (!count) return 'Нет активных eSIM';
-  const adjective = plural.select(count) === 'one' ? 'активная' : 'активных';
+  const adjective = plural(count, 'активная', 'активных', 'активных');
   const label = `${number.format(count)} ${adjective} eSIM`;
   const remaining = formatTotalRemaining(orders);
   return remaining ? `${label} — ${remaining}` : label;

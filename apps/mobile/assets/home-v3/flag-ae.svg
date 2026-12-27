@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="41" height="32" viewBox="0 0 41 32">
+  <defs>
+    <clipPath id="flag">
+      <rect width="41" height="32" rx="12"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#flag)">
+    <rect width="41" height="32" fill="#fff"/>
+    <rect width="41" height="10.6667" fill="#00732F"/>
+    <rect y="21.3333" width="41" height="10.6667" fill="#000"/>
+    <rect width="9.6" height="32" fill="#F00"/>
+  </g>
+  <rect x="0.5" y="0.5" width="40" height="31" rx="11.5" fill="none" stroke="#000" stroke-opacity="0.08"/>
+</svg>

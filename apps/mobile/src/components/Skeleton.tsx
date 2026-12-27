@@ -6,7 +6,7 @@ const progress = new Animated.Value(0);
 Animated.loop(Animated.timing(progress, { toValue: 1, duration: 1400, useNativeDriver: true, isInteraction: false })).start();
 const MotionContext = createContext(false);
 
-export function SkeletonGroup({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+export function SkeletonGroup({ children, style, testID }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; testID?: string }) {
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
     let mounted = true;
@@ -14,7 +14,7 @@ export function SkeletonGroup({ children, style }: { children: React.ReactNode; 
     const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
     return () => { mounted = false; subscription.remove(); };
   }, []);
-  return <MotionContext.Provider value={reduced}><View style={style}>{children}</View></MotionContext.Provider>;
+  return <MotionContext.Provider value={reduced}><View style={style} testID={testID}>{children}</View></MotionContext.Provider>;
 }
 
 export function SkeletonBlock({ style, circle = false }: { style: ViewStyle; circle?: boolean }) {

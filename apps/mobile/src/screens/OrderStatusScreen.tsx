@@ -101,7 +101,7 @@ export function OrderStatusScreen({ route, navigation }: Props) {
   if (route.params.details && !order) {
     return <View style={[styles.screen, styles.detailsPlaceholder, { paddingTop: topInset + 8 }]} testID="screen-order-status">
       <View style={styles.detailsHeader}>
-        <GlassActionButton action="back" onPress={() => navigation.goBack()} />
+        <GlassActionButton action="back" onPress={goBack} />
         <Text style={styles.detailsTitle} accessibilityRole="header">Моя eSIM</Text>
         <View style={{ width: 40 }} />
       </View>
@@ -113,7 +113,7 @@ export function OrderStatusScreen({ route, navigation }: Props) {
   if (delivered && order) {
     return <View style={styles.screen} testID="screen-order-status">
       <View style={styles.screen} accessibilityElementsHidden={installationOpen} importantForAccessibility={installationOpen ? 'no-hide-descendants' : 'auto'}>
-        {route.params.details ? <OrderDetails key={order.id} order={order} initialTopUp={route.params.openTopUp} topInset={topInset} bottomInset={bottomInset} onBack={goBack} onInstall={() => setInstallationOpen(true)} onCatalog={() => navigation.navigate('Main', { screen: 'Countries' })} /> : <PurchasedOrder order={order} topInset={topInset} bottomInset={bottomInset} onInstall={() => setInstallationOpen(true)} onLater={() => navigation.navigate('Main', { screen: 'MyEsims' })} />}
+        {route.params.details ? <OrderDetails key={order.id} order={order} topInset={topInset} bottomInset={bottomInset} onBack={goBack} onInstall={() => setInstallationOpen(true)} /> : <PurchasedOrder order={order} topInset={topInset} bottomInset={bottomInset} onInstall={() => setInstallationOpen(true)} onLater={() => navigation.navigate('Main', { screen: 'MyEsims' })} />}
       </View>
       {status.error && !installationOpen && <Pressable onPress={status.reload} style={styles.deliveredError} accessibilityRole="button"><Text style={styles.warning}>{status.error} Нажмите, чтобы повторить.</Text></Pressable>}
       {installationOpen && <InstallationSheet order={order} topInset={topInset} bottomInset={bottomInset} onClose={closeInstallation} onRefresh={status.reload} refreshing={status.loading} statusError={status.error}
@@ -161,8 +161,8 @@ const fontFamily = fonts.text;
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   detailsPlaceholder: { paddingHorizontal: 24, gap: 24 },
-  detailsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  detailsTitle: { fontSize: 22, lineHeight: 28, fontWeight: '800', color: colors.text },
+  detailsHeader: { flexDirection: 'row', gap: 12, alignItems: 'center' },
+  detailsTitle: { flex: 1, textAlign: 'center', fontFamily: fonts.display, fontSize: 20, lineHeight: 25, fontWeight: '900', letterSpacing: -0.4, color: colors.text },
   deliveredError: { position: 'absolute', left: 24, right: 24, top: 48, padding: 12, borderRadius: 16, borderCurve: 'continuous', backgroundColor: colors.surface },
   statusHeader: { flexShrink: 0 },
   statusScroll: { flex: 1 },

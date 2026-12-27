@@ -18,6 +18,21 @@ function assertGlassClose(button) {
   assert.equal(button.findByType('Image').props.source, '../../assets/checkout/close.svg');
 }
 
+function assertEsimAction(button, action, { hasCaption = false } = {}) {
+  const views = button.findAllByType('View');
+  const circle = hasCaption ? views[0] : button;
+  assert.equal(circle.props.style[0].width, 40);
+  assert.equal(circle.props.style[0].height, 40);
+  assert.equal(circle.props.style[0].borderRadius, 20);
+  assert.equal(circle.props.style[1].boxShadow, '0px 10px 15px rgba(18,15,36,0.1)');
+  assert.equal(button.findAllByType('TabBarMaterial').length, 0);
+  assert.equal(views.at(-1).props.style.borderWidth, undefined);
+  assert.equal(views.at(-1).props.style.backgroundColor, 'rgba(244,244,247,0.15)');
+  const icon = button.findByType('Image');
+  assert.equal(icon.props.source, `../../assets/mvp/${action === 'back' ? 'caa7b' : 'f4b30'}.svg`);
+  assert.deepEqual(icon.props.style, { width: 20, height: 20 });
+}
+
 function app({ summary = async () => ({ data: base }), create = async () => ({ data: { id: 'order' } }), tariffsByEsim = {}, categories = [], signedIn = true, platform = 'web', orders = [], orderStatusById = {}, modules = {} } = {}) {
   const cache = new Map(), calls = [], navigations = [], shares = [];
   const animations = [], scrollCalls = [];
@@ -247,12 +262,18 @@ test('savings shows zero until rewards are available and keeps retryable errors 
       React.createElement(Savings, { key: 'savings' }),
     ])));
     assert.equal(requests, 2, 'savings refreshes the preloaded balance when it opens');
-    assert.equal(a.node(screen, 'savings-balance', 'Text').props.children, '0');
+    const zeroBalance = a.node(screen, 'savings-balance', 'View');
+    assert.equal(zeroBalance.props.accessibilityLabel, '0 бонусов');
+    assert.equal(zeroBalance.findAllByType('Text').length, 0);
+    const zero = a.node(screen, 'savings-balance-zero', 'Image');
+    const sign = a.node(screen, 'savings-balance-zero-sign', 'Image');
+    assert.deepEqual(zero.props.style, { width: 40, height: 58, flexShrink: 0 });
+    assert.equal(sign.props.style[1].marginTop, 8);
     assert.equal(a.node(screen, 'profile-savings-balance', 'Text').props.children, '0 бонусов');
     assert.equal(screen.root.findAllByType('Text').some(text => text.props.children === 'Начисления пока недоступны'), false);
     const card = a.node(screen, 'savings-balance-card', 'View');
     assert.deepEqual(card.findAllByType('Text').map(text => text.props.children),
-      ['Бонусы в копилке', '0', 'Начислим 10% бонусами после покупки']);
+      ['Бонусы в копилке', 'Начислим 10% бонусами после покупки']);
     assert.ok(a.node(screen, 'savings-how-it-works', 'View'));
     assert.equal(a.node(screen, 'savings-load-error', 'View'), undefined);
   } finally { await act(() => screen.unmount()); }
@@ -264,13 +285,17 @@ test('savings shows zero until rewards are available and keeps retryable errors 
     assert.equal(retry.findByType('Text').props.children, 'Повторить');
     balanceError = null;
     await act(() => retry.props.onPress());
-    assert.equal(a.node(failed, 'savings-balance', 'Text').props.children, '0');
+    assert.equal(a.node(failed, 'savings-balance', 'View').props.accessibilityLabel, '0 бонусов');
     assert.ok(failed.root.findAllByType('Text').some(text => text.props.children === 'Начислим 10% бонусами после покупки'));
     const choose = failed.root.findAllByType('Pressable').find(button =>
       button.findAllByType('Text').some(text => text.props.children === 'Обменять на бесплатную eSIM'));
     await act(() => choose.props.onPress());
     assert.deepEqual(a.navigations, [['Loyalty', { mode: 'exchange' }]]);
-    await act(() => a.node(failed, 'savings-friend-code', 'Pressable').props.onPress());
+    const friendCodeButton = a.node(failed, 'savings-friend-code', 'Pressable');
+    const buttonPadding = Object.assign({}, ...friendCodeButton.props.style);
+    assert.equal(buttonPadding.paddingTop, 14);
+    assert.equal(buttonPadding.paddingBottom, 14);
+    await act(() => friendCodeButton.props.onPress());
     assert.ok(a.node(failed, 'friend-code-sheet', 'View'));
     await act(() => a.node(failed, 'friend-code-input', 'Input').props.onChangeText('friend7'));
     await act(() => a.node(failed, 'friend-code-apply', 'Pressable').props.onPress());
@@ -292,7 +317,7 @@ test('savings shows invitation progress and pending cashback from the API', asyn
   const { SavingsBalanceProvider } = a.load(root + '/hooks/useSavingsBalance.tsx');
   const savings = await a.mount('/screens/SavingsScreen.tsx', undefined, SavingsBalanceProvider);
   try {
-    assert.equal(a.node(savings, 'savings-balance', 'Text').props.children, '0');
+    assert.equal(a.node(savings, 'savings-balance', 'View').props.accessibilityLabel, '0 бонусов');
     assert.equal(a.node(savings, 'savings-friend-code', 'Pressable'), undefined);
     assert.ok(savings.root.findAllByType('Text').some(text => text.props.children === 'В обработке: 16 бонусов'));
     const progress = a.node(savings, 'savings-referral-progress', 'View');
@@ -341,12 +366,22 @@ test('invite screen displays the server code, copies it and shares the same code
   const screen = await a.mount('/screens/InviteFriendScreen.tsx', { onBack() {} });
   try {
     assert.ok(screen.root.findAllByType('Text').some(text => text.props.children === summary.code));
+    const outlines = screen.root.findAllByType('Circle').filter(circle => circle.props.testID === 'invite-avatar-outline');
+    assert.equal(outlines.length, 2);
+    for (const outline of outlines) {
+      assert.equal(outline.props.stroke, '#FFFFFF');
+      assert.deepEqual(outline.props.strokeDasharray, [5, 4]);
+    }
     const copy = screen.root.findAllByType('Pressable').find(button =>
       button.findAllByType('Text').some(text => text.props.children === 'Скопировать'));
     await act(() => copy.props.onPress());
     assert.deepEqual(copied, [summary.code]);
-    await act(() => a.node(screen, 'invite-share', 'Pressable').props.onPress());
-    assert.equal(new URL(a.shares[0].url).searchParams.get('code'), summary.code);
+    const share = a.node(screen, 'invite-share', 'Pressable');
+    assertEsimAction(share, 'share', { hasCaption: true });
+    await act(() => share.props.onPress());
+    const { message, url } = a.shares[0];
+    assert.match(message, /^Приглашение в «Гигнали!»\nКод друга: A1B2C3D4E5F6\n10% бонусами за первую eSIM/);
+    assert.equal(new URL(url ?? message.split('\n').at(-1)).searchParams.get('code'), summary.code);
   } finally { await act(() => screen.unmount()); }
 });
 
@@ -384,7 +419,7 @@ test('checkout anchors its header and pay button and shows invalid email beside 
   assert.equal(a.keyboardEvents.size, 0);
 });
 
-test('iOS shares the selected tariff as a URL in the native share sheet', async () => {
+test('iOS shares the selected world tariff with a caption and preserves both URL forms', async () => {
   const world = { ...country, id: '00000000-0000-4000-8000-000000000003', country_iso2: 'XG' };
   const selected = { ...tariff, id: 'shared-plan' };
   const a = app({ platform: 'ios', tariffsByEsim: { [world.id]: { esim: world, tariffs: [tariff, selected] } } });
@@ -394,13 +429,59 @@ test('iOS shares the selected tariff as a URL in the native share sheet', async 
   try {
     await act(() => a.node(screen, 'world-tariff-shared-plan', 'Pressable').props.onPress());
     await act(() => a.node(screen, 'world-share', 'Pressable').props.onPress());
-    assert.deepEqual(a.shares, [{ url: `https://links.example.test/tariffs/${world.id}?tariff=shared-plan` }]);
+    const shared = a.shares[0];
+    assert.equal(shared.url, `https://links.example.test/tariffs/${world.id}?tariff=shared-plan`);
+    assert.equal(shared.message.replace(/\u00a0/g, ' '), 'Гигнали! · eSIM — Весь мир\n5 ГБ · 15 дней · 890 ₽');
+    delete process.env.EXPO_PUBLIC_SHARE_ORIGIN;
+    await act(() => a.node(screen, 'world-share', 'Pressable').props.onPress());
+    assert.deepEqual(a.shares[1], { message: `${shared.message}\ntursim://tariffs/${world.id}?tariff=shared-plan` });
     assert.equal(screen.root.findAllByType('Modal').length, 0);
   } finally {
     if (previousOrigin === undefined) delete process.env.EXPO_PUBLIC_SHARE_ORIGIN;
     else process.env.EXPO_PUBLIC_SHARE_ORIGIN = previousOrigin;
     await act(() => screen.unmount());
   }
+});
+
+test('country, region and bonus share actions describe the selected package', async () => {
+  const europe = { ...country, id: 'eu', country_iso2: 'XE', display_name: 'Европа' };
+  const capabilities = {
+    tariffsByEsim: {
+      [country.id]: { esim: country, tariffs: [tariff] },
+      [europe.id]: { esim: europe, tariffs: [tariff] },
+    },
+    modules: { '/hooks/useSavingsBalance': { useSavingsBalance: () => ({ state: { status: 'ready', amount: 1000 } }) } },
+  };
+  const cases = [
+    ['/screens/CountryTariffsScreen.tsx', { country }, 'tariffs-share', 'Турция', '890 ₽', `/tariffs/${country.id}`],
+    ['/screens/RegionTariffsScreen.tsx', { category: { title: 'Европа', esims: [europe] } }, 'region-share',
+      'Европа', '890 ₽', `/regions/${encodeURIComponent('Европа')}`],
+    ['/screens/BonusTariffsScreen.tsx', { destination: country }, 'bonus-tariffs-share', 'Турция', '890 бонусов', `/tariffs/${country.id}`],
+  ];
+  for (const [file, params, testID, destination, price, path] of cases) {
+    const a = app({ platform: 'android', ...capabilities });
+    const screen = await a.mount(file, { route: { params }, navigation: a.props.navigation });
+    try {
+      await act(() => a.node(screen, testID, 'Pressable').props.onPress());
+      const [shared] = a.shares;
+      assert.equal(shared.title, `Гигнали! · eSIM — ${destination}`);
+      const [title, details, link] = shared.message.split('\n');
+      assert.equal(title, shared.title);
+      assert.equal(details.replace(/\u00a0/g, ' '), `5 ГБ · 15 дней · ${price}`);
+      assert.ok(link.endsWith(`${path}?tariff=${tariff.id}`) || link === `tursim:/${path}?tariff=${tariff.id}`);
+    } finally { await act(() => screen.unmount()); }
+  }
+});
+
+test('the Android installation QR link has a readable caption', async () => {
+  const a = app({ platform: 'android' });
+  const { exportInstallationQr } = a.load(root + '/orders/installationActions.ts');
+  const url = 'https://links.example.test/qr';
+  await exportInstallationQr(new Blob(), 'share', url);
+  assert.deepEqual(a.shares, [{
+    title: 'QR-код для установки eSIM «Гигнали!»',
+    message: `QR-код для установки eSIM «Гигнали!»\n${url}`,
+  }]);
 });
 
 test('the countries catalog keeps trip search above the list, shows rectangular flags and links to world tariffs', async () => {
@@ -459,8 +540,8 @@ test('the countries catalog keeps trip search above the list, shows rectangular 
   const worldPhoto = worldScreen.root.findAllByType('Image').find(image => image.props.source === '../../assets/world/hero.jpg');
   assert.equal(worldPhoto?.props.contentFit, 'cover');
   const worldButton = id => a.node(worldScreen, id, 'Pressable');
-  assert.equal(worldButton('world-back').findByType('TabBarMaterial').props.borderRadius, 20);
-  assert.equal(worldButton('world-share').findByType('TabBarMaterial').props.borderRadius, 20);
+  assertEsimAction(worldButton('world-back'), 'back');
+  assertEsimAction(worldButton('world-share'), 'share');
   await act(() => worldButton('world-buy').props.onPress());
   assert.deepEqual(a.navigations.at(-1), ['Checkout', { country: world, tariff }]);
   const checkout = await a.mount('/screens/CheckoutScreen.tsx', {
@@ -475,11 +556,11 @@ test('the countries catalog keeps trip search above the list, shows rectangular 
   assert.equal(a.navigations.at(-1), 'back');
 
   const search = node('directions-search');
-  const catalogScroll = node('directions-scroll', 'ScrollView');
+  const catalogScroll = node('directions-scroll', 'FlatList');
   assert.equal(catalogScroll.findAllByProps({ testID: 'directions-search' }).length, 0);
   assert.ok(catalogScroll.findAllByProps({ testID: 'directions-categories' }).length > 0);
   const viewport = node('directions-viewport', 'NativeView');
-  assert.equal(viewport.findByType('ScrollView'), catalogScroll);
+  assert.equal(viewport.findByType('FlatList'), catalogScroll);
   assert.equal(viewport.props.style.overflow, 'hidden');
   assert.equal(viewport.props.style.borderTopLeftRadius, 16);
   assert.equal(viewport.props.style.borderTopRightRadius, 16);
@@ -488,10 +569,10 @@ test('the countries catalog keeps trip search above the list, shows rectangular 
   assert.deepEqual(a.navigations.at(-1), ['TripSearch']);
   await act(() => node('catalog-esim-tr').props.onPress());
   assert.deepEqual(a.navigations.at(-1), ['CountryTariffs', { country: turkey }]);
-  const gridBeforeSwitch = node('directions-scroll', 'ScrollView').props.contentContainerStyle;
+  const gridBeforeSwitch = node('directions-scroll', 'FlatList').props.contentContainerStyle;
   const artworkBeforeSwitch = banner.findAllByType('Image').map(image => image.props.style);
   await act(() => node('category-regions').props.onPress());
-  assert.deepEqual(node('directions-scroll', 'ScrollView').props.contentContainerStyle, gridBeforeSwitch);
+  assert.deepEqual(node('directions-scroll', 'FlatList').props.contentContainerStyle, gridBeforeSwitch);
   assert.deepEqual(node('global-esim-button').findAllByType('Image').map(image => image.props.style), artworkBeforeSwitch);
   assert.deepEqual(a.scrollCalls, []);
   assert.equal(node('directions-heading-text', 'Text'), undefined);
@@ -510,6 +591,14 @@ test('the countries catalog keeps trip search above the list, shows rectangular 
   });
   await act(() => regionCard.props.onPress());
   assert.deepEqual(a.navigations.at(-1), ['RegionTariffs', { category: region }]);
+  assert.equal(node('directions-scroll', 'FlatList').props.data.length, 0);
+  await act(() => node('category-countries').props.onPress());
+  const countriesList = node('directions-scroll', 'FlatList');
+  assert.equal(countriesList, catalogScroll);
+  assert.equal(countriesList.props.initialNumToRender, 3);
+  assert.deepEqual(countriesList.props.data.map(section => section.letter), ['Г', 'Т', 'Ф']);
+  assert.ok(node('catalog-esim-tr'));
+  assert.equal(node('region-Европа'), undefined);
   await act(() => { worldScreen.unmount(); screen.unmount(); });
 });
 
@@ -686,10 +775,7 @@ test('the region uses the country purchase bar and checks out the newly selected
   assert.equal(a.node(regionScreen, 'region-description', 'Text').props.children, '1 страна в категории');
   for (const [screen, prefix] of [[countryScreen, 'tariffs'], [regionScreen, 'region']]) {
     for (const action of ['back', 'share']) {
-      const button = a.node(screen, `${prefix}-${action}`, 'Pressable');
-      assert.equal(button.findByType('TabBarMaterial').props.borderRadius, 20);
-      const icon = action === 'back' ? 'caa7b.svg' : 'f4b30.svg';
-      assert.ok(button.findByType('Image').props.source.endsWith(icon));
+      assertEsimAction(a.node(screen, `${prefix}-${action}`, 'Pressable'), action);
     }
   }
   const countryBar = a.node(countryScreen, 'tariff-purchase', 'View');
@@ -987,11 +1073,10 @@ test('My eSIMs opens quick installation first and keeps the QR frame in place wh
     assert.ok(qrLoader(), 'the loader remains while the QR image downloads');
     await act(() => qrImage.props.onDisplay());
     assert.equal(qrLoader(), undefined);
-    for (const [action, source] of [['share', '../../assets/mvp/f4b30.svg'], ['save', '../../assets/installation/download.svg']]) {
-      const icon = node(`installation-${action}`).findByType('Image');
-      assert.equal(icon.props.source, source);
-      assert.deepEqual(icon.props.style, { width: 20, height: 20 });
-    }
+    assertEsimAction(node('installation-share'), 'share', { hasCaption: true });
+    const saveIcon = node('installation-save').findByType('Image');
+    assert.equal(saveIcon.props.source, '../../assets/installation/download.svg');
+    assert.deepEqual(saveIcon.props.style, { width: 20, height: 20 });
     await act(() => qrImage.props.onError());
     assert.equal(node('installation-qr-frame', 'View'), qrFrame);
     assert.ok(node('installation-qr-refresh'));
@@ -1025,9 +1110,11 @@ test('My eSIMs opens quick installation first and keeps the QR frame in place wh
     assert.equal(node('installation-qr-image', 'Image'), undefined);
     assert.equal(node('my-esims-install-it'), undefined);
 
+    assert.equal(node('my-esims-top-up-tr'), undefined);
+    assert.equal(node('my-esims-top-up-ae'), undefined);
     for (const [button, params] of [
       ['details-ae', { orderId: 'ae', details: true }],
-      ['top-up-tr', { orderId: 'tr', details: true, openTopUp: true }],
+      ['details-tr', { orderId: 'tr', details: true }],
       ['details-ge', { orderId: 'ge', details: true }],
       ['details-it', { orderId: 'it', details: true }],
       ['history-jp', { orderId: 'jp', details: true }],
@@ -1226,7 +1313,7 @@ test('the purchased eSIM shows the catalog network and the receipt on its own ro
   }
 });
 
-test('eSIM details displays actual traffic and duration and opens the installation and top-up sheets', async () => {
+test('eSIM details displays actual traffic and duration and offers installation without top-up', async () => {
   const activated = new Date(Date.now() - 5.5 * 86_400_000);
   const expires = new Date(Date.now() + 9 * 86_400_000);
   expires.setHours(23, 59, 0, 0);
@@ -1234,7 +1321,7 @@ test('eSIM details displays actual traffic and duration and opens the installati
     state: 'delivered', esim_status: 'active', tariff, remaining: { amount: 3.2, unit: 'GB' }, total_amount_minor: 890, total_currency: 'RUB',
     activated_at: activated.toISOString(), expires_at: expires.toISOString(), payment: { state: 'captured' }, provision: null };
   const orderStatusById = { [order.id]: { order, loading: false, error: null } };
-  const a = app({ orderStatusById, tariffsByEsim: {
+  const a = app({ platform: 'ios', orderStatusById, tariffsByEsim: {
     [country.id]: { esim: { ...country, network: 'Turkcell · 5G' }, tariffs: [tariff] },
   } });
   const props = { route: { params: { orderId: order.id, details: true } }, navigation: a.props.navigation };
@@ -1242,7 +1329,26 @@ test('eSIM details displays actual traffic and duration and opens the installati
   const node = (id, type) => a.node(screen, id, type);
   try {
     const content = node('esim-details', 'View');
+    const scroll = node('esim-details-scroll', 'ScrollView');
+    const nav = node('esim-details-nav', 'View');
     const card = node('esim-details-card', 'View');
+    const packageCard = node('esim-details-package', 'View');
+    const install = node('esim-details-install', 'Pressable');
+    assert.equal(scroll.props.contentContainerStyle[0].paddingHorizontal, 12);
+    assert.equal(scroll.props.contentContainerStyle[0].gap, 12);
+    assert.equal(scroll.props.contentContainerStyle[1].paddingTop, 56);
+    assert.equal(scroll.props.contentContainerStyle[1].paddingBottom, 120);
+    assert.equal(nav.props.style.paddingHorizontal, 12);
+    for (const action of ['back', 'share']) {
+      assertEsimAction(node(`esim-details-${action}`, 'Pressable'), action);
+    }
+    for (const [style, radius] of [[card.props.style, 28], [install.props.style[0], 20], [packageCard.props.style, 24]]) {
+      assert.equal(style.borderRadius, radius);
+      assert.equal(style.cornerSmoothing, 0.6);
+    }
+    assert.equal(card.props.style.padding, 18);
+    assert.equal(install.props.style[0].paddingVertical, 12);
+    assert.equal(packageCard.props.style.padding, 16);
     const durationRing = () => card.findAllByType('Circle').filter(circle => circle.props.r === 54.25);
     assert.equal(durationRing().length, 1);
     assert.ok(durationRing()[0].props.strokeDasharray);
@@ -1261,7 +1367,13 @@ test('eSIM details displays actual traffic and duration and opens the installati
     await act(() => node('esim-details-install', 'Pressable').props.onPress());
     assert.ok(node('installation-sheet', 'View'));
     await act(() => node('installation-close', 'Pressable').props.onPress());
-    await act(() => node('esim-details-top-up', 'Pressable').props.onPress());
-    assert.ok(node('top-up-close', 'Pressable'));
+    assert.equal(node('esim-details-top-up', 'Pressable'), undefined);
+    assert.equal(node('top-up-close', 'Pressable'), undefined);
+    await act(() => node('esim-details-share', 'Pressable').props.onPress());
+    const [shared] = a.shares;
+    assert.match(shared.message, /^Гигнали! · Моя eSIM — Турция\nСрок пакета: 15 дней/);
+    const link = shared.url ?? shared.message.split('\n').at(-1);
+    assert.equal(new URL(link).searchParams.get('details'), '1');
+
   } finally { await act(() => screen.unmount()); }
 });

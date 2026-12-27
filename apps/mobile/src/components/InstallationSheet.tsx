@@ -16,11 +16,8 @@ import { colors } from '../theme';
 const assets = {
   heading: require('../../assets/installation/install-heading.svg'),
   phone: require('../../assets/installation/phone.svg'),
+  download: require('../../assets/installation/download.svg'),
 };
-const qrActions = [
-  { id: 'share', label: 'Поделиться', icon: require('../../assets/mvp/f4b30.svg') },
-  { id: 'save', label: 'Сохранить', icon: require('../../assets/installation/download.svg') },
-] as const;
 const methods = [{ id: 'quick', label: 'Быстро' }, { id: 'qr', label: 'QR-код' }, { id: 'manual', label: 'Вручную' }] as const;
 const steps = ['Настройки → Сотовая связь', 'Добавить eSIM → Ввести вручную', 'Вставьте адрес и код'];
 
@@ -170,13 +167,14 @@ export function InstallationSheet({ order, topInset, bottomInset, onClose, onRef
             <Text style={styles.muted}>Отсканируйте камерой с телефона, на который ставите eSIM</Text>
           </View>
           <View style={styles.actions}>
-            {qrActions.map(({ id, label, icon }) => <Pressable key={id} onPress={() => void exportQr(id)}
-              disabled={!canExportQr || working} accessibilityRole="button" accessibilityLabel={label}
-              accessibilityState={{ disabled: !canExportQr || working, busy: working }} testID={`installation-${id}`}
-              style={({ pressed }) => [styles.secondary, (!canExportQr || working || pressed) && styles.pressed]}>
-              {working ? <ActivityIndicator color={colors.text} size="small" /> : <Image source={icon} style={styles.icon} contentFit="contain" accessible={false} />}
-              <Text style={styles.actionText}>{label}</Text>
-            </Pressable>)}
+            <GlassActionButton action="share" onPress={() => void exportQr('share')} disabled={!canExportQr || working} busy={working}
+              testID="installation-share" style={styles.qrAction} caption={<Text style={styles.actionText}>Поделиться</Text>} />
+            <Pressable onPress={() => void exportQr('save')} disabled={!canExportQr || working} accessibilityRole="button" accessibilityLabel="Сохранить"
+              accessibilityState={{ disabled: !canExportQr || working, busy: working }} testID="installation-save"
+              style={({ pressed }) => [styles.qrAction, styles.secondary, (!canExportQr || working || pressed) && styles.pressed]}>
+              {working ? <ActivityIndicator color={colors.text} size="small" /> : <Image source={assets.download} style={styles.icon} contentFit="contain" accessible={false} />}
+              <Text style={styles.actionText}>Сохранить</Text>
+            </Pressable>
           </View>
         </>}
         {method === 'manual' && <>
@@ -234,7 +232,8 @@ const styles = StyleSheet.create({
   qrLoadingOverlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   qrRetry: { fontFamily, fontSize: 14, lineHeight: 20, fontWeight: '600', color: colors.ink, textAlign: 'center' },
   actions: { flexDirection: 'row', flexShrink: 0, gap: 8 },
-  secondary: { flex: 1, height: 56, borderRadius: 16, borderCurve: 'continuous', backgroundColor: colors.selectedTab, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  qrAction: { flex: 1, minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  secondary: { borderRadius: 16, borderCurve: 'continuous', backgroundColor: colors.selectedTab },
   actionText: { fontFamily, fontSize: 16, lineHeight: 22, letterSpacing: -0.064, fontWeight: '600', color: colors.text },
   manualCard: { flexShrink: 0, paddingHorizontal: 16, paddingVertical: 4, borderRadius: 24, borderCurve: 'continuous', backgroundColor: colors.surface },
   field: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },

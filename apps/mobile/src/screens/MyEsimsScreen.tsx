@@ -3,7 +3,7 @@ import { useNavigation, type CompositeNavigationProp } from '@react-navigation/n
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Image } from 'expo-image';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { Modal, Platform } from 'react-native';
+import { Modal, Platform, useWindowDimensions } from 'react-native';
 import { ScrollView } from '../ui/ScrollView';
 import { Pressable, View } from '../ui/Surface';
 import { fonts, StyleSheet } from '../ui/design';
@@ -96,6 +96,7 @@ function InstallOrderModal({ orderId, onClose }: { orderId: string; onClose: () 
 
 export function MyEsimsScreen() {
   const navigation = useNavigation<Navigation>();
+  const { width } = useWindowDimensions();
   const auth = useAuth();
   const online = useOnline();
   const hasAccount = !!(auth.user || (!online && auth.offlineUserId));
@@ -108,13 +109,14 @@ export function MyEsimsScreen() {
   const state = hasAccount && orders.state.status === 'ready' && orders.state.response.data.length ? orders.state : null;
   const select = (orderId: string, action: OrderAction) => {
     if (action === 'install') setInstallationOrderId(orderId);
-    else navigation.push('OrderStatus', { orderId, details: true, ...(action === 'top-up' ? { openTopUp: true } : {}) });
+    else navigation.push('OrderStatus', { orderId, details: true });
   };
 
-  return <><MyEsimsLayout populated={!!state}>
+  const showSkeleton = loading && skeleton.visible && !failed;
+  return <><MyEsimsLayout populated={!!state || showSkeleton}>
     {insets => failed ? <LoadFailure title="eSIM не загрузились" card testID="my-esims-load-error"
         onRetry={() => { skeleton.restart(); orders.reload(); }} />
-        : loading ? skeleton.visible ? <MyEsimsSkeleton /> : null
+        : loading ? showSkeleton ? <MyEsimsSkeleton {...insets} width={width} /> : null
         : state ? <>
           <CatalogPurchasedOrders {...insets} orders={state.response.data.map(order => ({ ...order, ...state.dates[order.id] }))} onSelect={select} />
           {state.error && <>

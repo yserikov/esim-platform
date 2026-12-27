@@ -17,7 +17,7 @@ import { tariffGigabytes } from '../home/recommendation';
 import { useCatalogTariffs, type TariffsState } from '../hooks/useCatalogTariffs';
 import { modalDragStyle, useModalSwipe } from '../hooks/useModalSwipe';
 import { useSavingsBalance } from '../hooks/useSavingsBalance';
-import { canShareLink, shareLink } from '../navigation/shareLink';
+import { canShareLink, shareTariff } from '../navigation/shareLink';
 import { tariffPath } from '../navigation/sharePaths';
 import type { RootStackParamList } from '../navigation/stack';
 import { durationKey, formatDataAmount, formatDuration, getDefaultDuration, getDefaultTariff, getDurations, getTariffsForDuration } from '../tariffs/tariffs';
@@ -76,7 +76,8 @@ export function BonusTariffsView({ destination, regionTitle, balance, catalog, o
       <View style={styles.navbar}>
         <GlassActionButton action="back" onPress={onBack} />
         <GlassActionButton action="share" disabled={!!simulate || !canShareLink()}
-          onPress={() => void shareLink(tariffPath(country.id, selected?.id), heading.title)} />
+          testID="bonus-tariffs-share" onPress={() => void shareTariff(tariffPath(country.id, selected?.id), heading.title, selected,
+            selectedPrice ? formatBonuses(selectedPrice.cost) : undefined)} />
       </View>
       <View style={styles.heading}><TariffHeroHeading {...heading} /></View>
       {catalog.status === 'error' ? <LoadFailure title="Тарифы не загрузились" onRetry={onReload} />

@@ -37,11 +37,12 @@ async function dataUri(blob: Blob): Promise<string> {
 }
 
 export async function exportInstallationQr(blob: Blob, intent: 'share' | 'save', fallbackUrl: string): Promise<string | null> {
+  const title = 'QR-код для установки eSIM «Гигнали!»';
   if (Platform.OS === 'web') {
     const extension = blob.type === 'image/jpeg' ? 'jpg' : blob.type === 'image/webp' ? 'webp' : 'png';
     const file = new File([blob], `esim-qr.${extension}`, { type: blob.type });
     if (intent === 'share' && navigator.canShare?.({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: 'QR-код eSIM' }); } catch (error) { if (!(error instanceof DOMException && error.name === 'AbortError')) throw error; }
+      try { await navigator.share({ files: [file], title }); } catch (error) { if (!(error instanceof DOMException && error.name === 'AbortError')) throw error; }
       return null;
     }
     const url = URL.createObjectURL(blob);
@@ -52,11 +53,12 @@ export async function exportInstallationQr(blob: Blob, intent: 'share' | 'save',
   }
   if (Platform.OS === 'ios') {
     const uri = await dataUri(blob);
-    await new Promise<void>((resolve, reject) => ActionSheetIOS.showShareActionSheetWithOptions({ url: uri, subject: 'QR-код eSIM' }, reject, () => resolve()));
+    const options = intent === 'share' ? { url: uri, subject: title, message: title } : { url: uri, subject: title };
+    await new Promise<void>((resolve, reject) => ActionSheetIOS.showShareActionSheetWithOptions(options, reject, () => resolve()));
     return null;
   }
   if (intent === 'share') {
-    await Share.share({ message: fallbackUrl, title: 'QR-код eSIM' });
+    await Share.share({ message: `${title}\n${fallbackUrl}`, title });
     return null;
   }
   await Linking.openURL(fallbackUrl);

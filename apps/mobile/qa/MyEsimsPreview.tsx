@@ -61,16 +61,15 @@ function demoOrders() {
 
 export function MyEsimsPreview() {
   const [orders, setOrders] = useState(demoOrders);
-  const [route, setRoute] = useState<{ id: string; action: Exclude<OrderAction, 'install'> } | null>(null);
+  const [detailsOrderId, setDetailsOrderId] = useState<string | null>(null);
   const [installationOrderId, setInstallationOrderId] = useState<string | null>(null);
   const closeInstallation = useCallback(() => setInstallationOrderId(null), []);
   const open = (id: string, action: OrderAction) => {
     if (action === 'install') setInstallationOrderId(id);
-    else setRoute({ id, action });
+    else setDetailsOrderId(id);
   };
-  const back = () => { closeInstallation(); setRoute(null); };
-  const catalog = () => window.location.assign('/countries');
-  const order = orders.find(item => item.id === route?.id);
+  const back = () => { closeInstallation(); setDetailsOrderId(null); };
+  const order = orders.find(item => item.id === detailsOrderId);
   const installationOrder = orders.find(item => item.id === installationOrderId);
   const selectedOrder = installationOrder ?? order;
   const activate = () => {
@@ -101,8 +100,7 @@ export function MyEsimsPreview() {
           </MyEsimsLayout>
         </View>
         {order && <EsimDetailsView key={order.id} order={order} country={countries.get(order.esim.id)}
-          initialTopUp={route?.action === 'top-up'} topInset={48} bottomInset={42} onBack={back}
-          onCatalog={catalog} onInstall={() => setInstallationOrderId(order.id)} />}
+          topInset={48} bottomInset={42} onBack={back} onInstall={() => setInstallationOrderId(order.id)} />}
         {installationOrder && <InstallationSheet order={installationOrder} topInset={48} bottomInset={42}
           initialMethod={order ? undefined : 'qr'}
           onClose={closeInstallation} onRefresh={() => {}} refreshing={false} previewQuickSupported={false}
